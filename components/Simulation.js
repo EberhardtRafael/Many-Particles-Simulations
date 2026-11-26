@@ -6,24 +6,19 @@ import { rungeKutta, interaction } from "../lib/mechanics";
 
 const CANVAS_WIDTH = 500;
 const CANVAS_HEIGHT = 500;
-const PROTON_TO_ELECTRON_MASS_RATIO = 1836.15267343;
 const TIME_STEP = 1;
 
 const CHARGE_TYPES = {
-  positive: { charge: 1, mass: 100, color: "yellow", label: "Positive (+)" },
-  negative: {
-    charge: -1,
-    mass: 100 / PROTON_TO_ELECTRON_MASS_RATIO,
-    color: "red",
-    label: "Negative (−)",
-  },
-  neutral: { charge: 0, mass: 100, color: "white", label: "Neutral (0)" },
+  positive: { charge: 1, color: "yellow", label: "Positive (+)" },
+  negative: { charge: -1, color: "red", label: "Negative (−)" },
+  neutral: { charge: 0, color: "white", label: "Neutral (0)" },
 };
 
 const DEFAULT_SETTINGS = {
   numberOfParticles: 50,
   useCharge: true,
   chargeTypes: { positive: true, negative: true, neutral: false },
+  masses: { positive: 100, negative: 20, neutral: 100 },
   particleRadius: 2,
   initialSpeed: 0,
   fps: 60,
@@ -32,14 +27,18 @@ const DEFAULT_SETTINGS = {
 
 const randomItem = (items) => items[Math.floor(Math.random() * items.length)];
 
-const createParticles = (settings) => {
-  const { numberOfParticles, particleRadius, initialSpeed } = settings;
-  const types = settings.useCharge
+const activeTypes = (settings) =>
+  settings.useCharge
     ? Object.keys(settings.chargeTypes).filter((t) => settings.chargeTypes[t])
     : ["neutral"];
 
+const createParticles = (settings) => {
+  const { numberOfParticles, particleRadius, initialSpeed } = settings;
+  const types = activeTypes(settings);
+
   return Array.from({ length: numberOfParticles }, () => {
-    const type = CHARGE_TYPES[randomItem(types)];
+    const typeKey = randomItem(types);
+    const type = CHARGE_TYPES[typeKey];
     const angle = Math.random() * 2 * Math.PI;
     const speed = Math.random() * initialSpeed;
     return {
@@ -47,7 +46,7 @@ const createParticles = (settings) => {
       y: 2 * particleRadius + Math.random() * (CANVAS_HEIGHT - 4 * particleRadius),
       vx: speed * Math.cos(angle),
       vy: speed * Math.sin(angle),
-      mass: type.mass,
+      mass: settings.masses[typeKey],
       color: type.color,
       charge: type.charge,
     };
@@ -91,6 +90,9 @@ export default function Simulation() {
     settings.numberOfParticles > 0 && (!settings.useCharge || selectedTypes > 0);
 
   const update = (key, value) => setSettings((s) => ({ ...s, [key]: value }));
+
+  const setMass = (type, value) =>
+    setSettings((s) => ({ ...s, masses: { ...s.masses, [type]: value } }));
 
   const toggleChargeType = (type) =>
     setSettings((s) => ({
@@ -204,6 +206,30 @@ export default function Simulation() {
               {selectedTypes === 0 && (
                 <small className="hint">Pick at least one charge type.</small>
               )}
+            </div>
+          )}
+
+          {activeTypes(settings).length > 0 && (
+            <div className="field">
+              <span>Particle masses</span>
+              {activeTypes(settings).map((key) => (
+                <Slider
+                  key={key}
+                  label={
+                    <>
+                      <span
+                        className="dot"
+                        style={{ background: CHARGE_TYPES[key].color }}
+                      />
+                      {CHARGE_TYPES[key].label}
+                    </>
+                  }
+                  min={1}
+                  max={200}
+                  value={settings.masses[key]}
+                  onChange={(v) => setMass(key, v)}
+                />
+              ))}
             </div>
           )}
 
