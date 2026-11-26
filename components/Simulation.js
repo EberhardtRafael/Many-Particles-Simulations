@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Canvas from "./Canvas";
-import { rungeKutta, interaction } from "../lib/mechanics";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createEngine } from "../lib/engine";
 
 const CANVAS_WIDTH = 500;
 const CANVAS_HEIGHT = 500;
-const TIME_STEP = 1;
+const TIME_STEP = 1; // simulation time advanced per frame
+const STATS_INTERVAL_MS = 250;
 
 const CHARGE_TYPES = {
   positive: { charge: 1, color: "yellow", label: "Positive (+)" },
@@ -21,9 +21,12 @@ const DEFAULT_SETTINGS = {
   masses: { positive: 100, negative: 20, neutral: 100 },
   particleRadius: 2,
   initialSpeed: 0,
-  fps: 60,
   forceStrength: 1,
+  restitution: 1,
+  fps: 60,
 };
+
+const EMPTY_STATS = { frames: 0, energy: null, initialEnergy: null, actualFps: 0 };
 
 const randomItem = (items) => items[Math.floor(Math.random() * items.length)];
 
@@ -33,44 +36,32 @@ const activeTypes = (settings) =>
     : ["neutral"];
 
 const createParticles = (settings) => {
-  const { numberOfParticles, particleRadius, initialSpeed } = settings;
+  const { numberOfParticles, particleRadius: r, initialSpeed } = settings;
   const types = activeTypes(settings);
+  const particles = [];
 
-  return Array.from({ length: numberOfParticles }, () => {
+  for (let i = 0; i < numberOfParticles; i++) {
+    // Try to place without overlapping existing particles.
+    let x, y;
+    for (let attempt = 0; attempt < 50; attempt++) {
+      x = r + Math.random() * (CANVAS_WIDTH - 2 * r);
+      y = r + Math.random() * (CANVAS_HEIGHT - 2 * r);
+      if (!particles.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < 4 * r * r)) break;
+    }
     const typeKey = randomItem(types);
-    const type = CHARGE_TYPES[typeKey];
     const angle = Math.random() * 2 * Math.PI;
     const speed = Math.random() * initialSpeed;
-    return {
-      x: 2 * particleRadius + Math.random() * (CANVAS_WIDTH - 4 * particleRadius),
-      y: 2 * particleRadius + Math.random() * (CANVAS_HEIGHT - 4 * particleRadius),
+    particles.push({
+      x,
+      y,
       vx: speed * Math.cos(angle),
       vy: speed * Math.sin(angle),
       mass: settings.masses[typeKey],
-      color: type.color,
-      charge: type.charge,
-    };
-  });
-};
-
-const advance = (particles, settings) =>
-  particles.map((p) => {
-    const [[x, y], [vx, vy]] = rungeKutta(
-      particles,
-      p,
-      settings.particleRadius,
-      interaction,
-      TIME_STEP,
-      settings.forceStrength,
-      CANVAS_WIDTH,
-      CANVAS_HEIGHT
-    );
-    return { ...p, x, y, vx, vy };
-  });
-
-const clearCanvas = (ctx) => {
-  ctx.fillStyle = "black";
-  ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      charge: CHARGE_TYPES[typeKey].charge,
+      color: CHARGE_TYPES[typeKey].color,
+    });
+  }
+  return particles;
 };
 
 export default function Simulation() {
@@ -85,12 +76,17 @@ export default function Simulation() {
   };
   // "setup" -> "running" <-> "paused"
   const [phase, setPhase] = useState("setup");
-  const [particles, setParticles] = useState([]);
-  const [steps, setSteps] = useState(0);
-  // Copy of the initial state, so "Restart" can replay the same conditions.
-  const initialParticles = useRef([]);
-  // Settings actually used by the current run.
-  const runSettings = useRef(DEFAULT_SETTINGS);
+  const [counts, setCounts] = useState({});
+  const [stats, setStats] = useState(EMPTY_STATS);
+
+  const canvasRef = useRef(null);
+  const engineRef = useRef(null);
+  const framesRef = useRef(0);
+  const initialEnergyRef = useRef(null);
+  const actualFpsRef = useRef(0);
+  // Initial particles and settings of the current run, so "Restart" can
+  // replay exactly the same conditions.
+  const runRef = useRef({ particles: [], settings: DEFAULT_SETTINGS });
 
   const isSetup = phase === "setup";
   const selectedTypes = Object.values(settings.chargeTypes).filter(Boolean).length;
@@ -98,64 +94,137 @@ export default function Simulation() {
     settings.numberOfParticles > 0 && (!settings.useCharge || selectedTypes > 0);
 
   const update = (key, value) => setSettings((s) => ({ ...s, [key]: value }));
-
   const setMass = (type, value) =>
     setSettings((s) => ({ ...s, masses: { ...s.masses, [type]: value } }));
-
   const toggleChargeType = (type) =>
     setSettings((s) => ({
       ...s,
       chargeTypes: { ...s.chargeTypes, [type]: !s.chargeTypes[type] },
     }));
 
-  const start = () => {
-    const created = createParticles(settings);
-    runSettings.current = settings;
-    initialParticles.current = created;
-    setParticles(created);
-    setSteps(0);
+  const getContext = () => canvasRef.current?.getContext("2d");
+
+  const draw = useCallback(() => {
+    const ctx = getContext();
+    if (!ctx) return;
+    if (engineRef.current) {
+      engineRef.current.draw(ctx);
+    } else {
+      ctx.fillStyle = "black";
+      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    }
+  }, []);
+
+  const publishStats = useCallback(() => {
+    const engine = engineRef.current;
+    setStats({
+      frames: framesRef.current,
+      energy: engine ? engine.energy().total : null,
+      initialEnergy: initialEnergyRef.current,
+      actualFps: actualFpsRef.current,
+    });
+  }, []);
+
+  const launch = (particles, runSettings) => {
+    engineRef.current = createEngine({
+      particles,
+      radius: runSettings.particleRadius,
+      forceStrength: runSettings.forceStrength,
+      restitution: runSettings.restitution,
+      width: CANVAS_WIDTH,
+      height: CANVAS_HEIGHT,
+    });
+    framesRef.current = 0;
+    actualFpsRef.current = 0;
+    initialEnergyRef.current = engineRef.current.energy().total;
+    const byColor = {};
+    particles.forEach((p) => (byColor[p.color] = (byColor[p.color] || 0) + 1));
+    setCounts(byColor);
+    draw();
+    publishStats();
     setPhase("running");
   };
 
-  const restart = () => {
-    setParticles(initialParticles.current);
-    setSteps(0);
-    setPhase("running");
+  const start = () => {
+    const particles = createParticles(settings);
+    runRef.current = { particles, settings };
+    launch(particles, settings);
   };
+
+  const restart = () => launch(runRef.current.particles, runRef.current.settings);
 
   const reset = () => {
-    setParticles([]);
-    setSteps(0);
+    engineRef.current = null;
+    framesRef.current = 0;
+    initialEnergyRef.current = null;
+    setCounts({});
+    setStats(EMPTY_STATS);
     setPhase("setup");
   };
 
   const stepOnce = () => {
-    setParticles((ps) => advance(ps, runSettings.current));
-    setSteps((s) => s + 1);
+    if (!engineRef.current) return;
+    engineRef.current.advance(TIME_STEP);
+    framesRef.current++;
+    draw();
+    publishStats();
   };
 
+  // Crisp rendering on high-DPI screens: back the canvas with device pixels.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = CANVAS_WIDTH * ratio;
+    canvas.height = CANVAS_HEIGHT * ratio;
+    canvas.getContext("2d").setTransform(ratio, 0, 0, ratio, 0, 0);
+    draw();
+  }, [draw]);
+
+  // Animation loop: physics + drawing happen outside React; React only gets a
+  // few stats updates per second.
   useEffect(() => {
     if (phase !== "running") return;
-    const interval = setInterval(stepOnce, 1000 / runSettings.current.fps);
-    return () => clearInterval(interval);
-  }, [phase]);
+    const frameInterval = 1000 / runRef.current.settings.fps;
+    let rafId;
+    let lastFrame = performance.now();
+    let lastStats = lastFrame;
+    let fpsWindowStart = lastFrame;
+    let fpsWindowFrames = 0;
 
-  const draw = (ctx) => {
-    clearCanvas(ctx);
-    const r = runSettings.current.particleRadius;
-    particles.forEach((p) => {
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, 2 * Math.PI);
-      ctx.fill();
-    });
-  };
+    const loop = (now) => {
+      rafId = requestAnimationFrame(loop);
+      const elapsed = now - lastFrame;
+      // 1 ms tolerance so 60 fps on a 60 Hz screen doesn't skip frames.
+      if (elapsed < frameInterval - 1) return;
+      lastFrame = now - (elapsed % frameInterval);
+      if (elapsed > 4 * frameInterval) lastFrame = now; // tab was hidden
 
-  const counts = Object.entries(CHARGE_TYPES).map(([key, type]) => ({
-    key,
-    ...type,
-    count: particles.filter((p) => p.charge === type.charge).length,
-  }));
+      engineRef.current.advance(TIME_STEP);
+      framesRef.current++;
+      fpsWindowFrames++;
+      draw();
+
+      if (now - fpsWindowStart >= 1000) {
+        actualFpsRef.current = Math.round((fpsWindowFrames * 1000) / (now - fpsWindowStart));
+        fpsWindowStart = now;
+        fpsWindowFrames = 0;
+      }
+      if (now - lastStats >= STATS_INTERVAL_MS) {
+        lastStats = now;
+        publishStats();
+      }
+    };
+    rafId = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(rafId);
+      publishStats();
+    };
+  }, [phase, draw, publishStats]);
+
+  const energyDrift =
+    stats.energy !== null && stats.initialEnergy
+      ? ((stats.energy - stats.initialEnergy) / Math.abs(stats.initialEnergy)) * 100
+      : null;
 
   return (
     <div className="simulation">
@@ -167,7 +236,7 @@ export default function Simulation() {
             <input
               type="number"
               min="1"
-              max="500"
+              max="1000"
               value={settings.numberOfParticles}
               onChange={(e) =>
                 update("numberOfParticles", Math.max(0, parseInt(e.target.value, 10) || 0))
@@ -266,6 +335,15 @@ export default function Simulation() {
             onChange={(v) => update("forceStrength", v)}
           />
           <Slider
+            label="Collision elasticity"
+            min={0}
+            max={1}
+            step={0.05}
+            value={settings.restitution}
+            onChange={(v) => update("restitution", v)}
+            format={(v) => (v === 1 ? "1 (elastic)" : v.toFixed(2))}
+          />
+          <Slider
             label="Frames per second"
             min={5}
             max={120}
@@ -299,23 +377,30 @@ export default function Simulation() {
           )}
         </div>
 
-        <Canvas
-          draw={particles.length ? draw : clearCanvas}
-          width={CANVAS_WIDTH}
-          height={CANVAS_HEIGHT}
+        <canvas
+          ref={canvasRef}
+          style={{ width: CANVAS_WIDTH, aspectRatio: `${CANVAS_WIDTH} / ${CANVAS_HEIGHT}` }}
         />
 
         <div className="stats">
           <span>
             Status: <strong>{phase}</strong>
           </span>
-          <span>Steps: {steps}</span>
-          {counts
-            .filter((c) => c.count > 0)
-            .map((c) => (
-              <span key={c.key}>
-                <span className="dot" style={{ background: c.color }} />
-                {c.count}
+          <span>Frames: {stats.frames}</span>
+          {phase === "running" && stats.actualFps > 0 && (
+            <span>FPS: {stats.actualFps}</span>
+          )}
+          {energyDrift !== null && (
+            <span title="Change in total energy since the start. Stays near 0 with elastic collisions.">
+              Energy drift: {energyDrift.toFixed(2)}%
+            </span>
+          )}
+          {Object.entries(CHARGE_TYPES)
+            .filter(([, t]) => counts[t.color])
+            .map(([key, t]) => (
+              <span key={key}>
+                <span className="dot" style={{ background: t.color }} />
+                {counts[t.color]}
               </span>
             ))}
         </div>
