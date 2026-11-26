@@ -8,6 +8,28 @@ const CANVAS_HEIGHT = 500;
 const TIME_STEP = 1; // simulation time advanced per frame
 const STATS_INTERVAL_MS = 250;
 
+// Electric-to-gravitational force ratio between two protons, from CODATA
+// constants: ke·e² / (G·mp²) ≈ 1.24 × 10^36. Masses in the simulation are in
+// proton masses and charges in elementary charges, so using this ratio between
+// the two simulation constants gives physically accurate relative strengths.
+const KE = 8.9875517923e9; // N·m²/C²
+const G = 6.6743e-11; // N·m²/kg²
+const ELEMENTARY_CHARGE = 1.602176634e-19; // C
+const PROTON_MASS = 1.67262192595e-27; // kg
+const ELECTRIC_TO_GRAVITY =
+  (KE * ELEMENTARY_CHARGE ** 2) / (G * PROTON_MASS ** 2);
+
+// Simulation units (pixels, frames) at strength 1, chosen so the dominant
+// force produces visible motion within a few seconds.
+const GRAVITY_UNIT = 0.01;
+const ELECTRIC_UNIT = 50;
+
+const forceConstants = ({ useCharge, forceStrength }) => {
+  if (!useCharge) return { gravity: forceStrength * GRAVITY_UNIT, electric: 0 };
+  const electric = forceStrength * ELECTRIC_UNIT;
+  return { gravity: electric / ELECTRIC_TO_GRAVITY, electric };
+};
+
 const CHARGE_TYPES = {
   positive: { charge: 1, color: "yellow", label: "Positive (+)" },
   negative: { charge: -1, color: "red", label: "Negative (−)" },
@@ -26,7 +48,7 @@ const DEFAULT_SETTINGS = {
   fps: 60,
 };
 
-const EMPTY_STATS = { frames: 0, energy: null, initialEnergy: null, actualFps: 0 };
+const EMPTY_STATS = { frames: 0, energyError: null, actualFps: 0 };
 
 const randomItem = (items) => items[Math.floor(Math.random() * items.length)];
 
@@ -83,6 +105,7 @@ export default function Simulation() {
   const engineRef = useRef(null);
   const framesRef = useRef(0);
   const initialEnergyRef = useRef(null);
+  const energyScaleRef = useRef(0);
   const actualFpsRef = useRef(0);
   // Initial particles and settings of the current run, so "Restart" can
   // replay exactly the same conditions.
@@ -117,10 +140,20 @@ export default function Simulation() {
 
   const publishStats = useCallback(() => {
     const engine = engineRef.current;
+    let energyError = null;
+    if (engine) {
+      // Relative to the system's energy scale: the larger of |E0| and the
+      // largest kinetic energy so far (E0 alone can be ~0 with mixed charges).
+      const { total, kinetic } = engine.energy();
+      energyScaleRef.current = Math.max(energyScaleRef.current, kinetic);
+      if (energyScaleRef.current > 0) {
+        energyError =
+          (Math.abs(total - initialEnergyRef.current) / energyScaleRef.current) * 100;
+      }
+    }
     setStats({
       frames: framesRef.current,
-      energy: engine ? engine.energy().total : null,
-      initialEnergy: initialEnergyRef.current,
+      energyError,
       actualFps: actualFpsRef.current,
     });
   }, []);
@@ -129,7 +162,7 @@ export default function Simulation() {
     engineRef.current = createEngine({
       particles,
       radius: runSettings.particleRadius,
-      forceStrength: runSettings.forceStrength,
+      ...forceConstants(runSettings),
       restitution: runSettings.restitution,
       width: CANVAS_WIDTH,
       height: CANVAS_HEIGHT,
@@ -137,6 +170,7 @@ export default function Simulation() {
     framesRef.current = 0;
     actualFpsRef.current = 0;
     initialEnergyRef.current = engineRef.current.energy().total;
+    energyScaleRef.current = Math.abs(initialEnergyRef.current);
     const byColor = {};
     particles.forEach((p) => (byColor[p.color] = (byColor[p.color] || 0) + 1));
     setCounts(byColor);
@@ -221,11 +255,6 @@ export default function Simulation() {
     };
   }, [phase, draw, publishStats]);
 
-  const energyDrift =
-    stats.energy !== null && stats.initialEnergy
-      ? ((stats.energy - stats.initialEnergy) / Math.abs(stats.initialEnergy)) * 100
-      : null;
-
   return (
     <div className="simulation">
       <section className="panel">
@@ -245,23 +274,29 @@ export default function Simulation() {
           </label>
 
           <div className="field">
-            <span>Electrical charge</span>
+            <span>Interactions</span>
             <div className="toggle-group">
               <button
                 type="button"
                 className={settings.useCharge ? "active" : ""}
                 onClick={() => update("useCharge", true)}
               >
-                On
+                Gravity + electric
               </button>
               <button
                 type="button"
                 className={!settings.useCharge ? "active" : ""}
                 onClick={() => update("useCharge", false)}
               >
-                Off
+                Gravity only
               </button>
             </div>
+            {settings.useCharge && (
+              <small className="hint">
+                Real ratio kₑe²/(G·mₚ²) ≈ {ELECTRIC_TO_GRAVITY.toExponential(2)}: with
+                charges present, gravity is far too weak to see, exactly as in nature.
+              </small>
+            )}
           </div>
 
           {settings.useCharge && (
@@ -288,7 +323,7 @@ export default function Simulation() {
 
           {activeTypes(settings).length > 0 && (
             <div className="field">
-              <span>Particle masses</span>
+              <span>Particle masses (proton masses)</span>
               {activeTypes(settings).map((key) => (
                 <Slider
                   key={key}
@@ -327,7 +362,7 @@ export default function Simulation() {
             format={(v) => (v === 0 ? "at rest" : v)}
           />
           <Slider
-            label="Force strength"
+            label={settings.useCharge ? "Electric strength (kₑ)" : "Gravity strength (G)"}
             min={0}
             max={5}
             step={0.5}
@@ -390,9 +425,9 @@ export default function Simulation() {
           {phase === "running" && stats.actualFps > 0 && (
             <span>FPS: {stats.actualFps}</span>
           )}
-          {energyDrift !== null && (
-            <span title="Change in total energy since the start. Stays near 0 with elastic collisions.">
-              Energy drift: {energyDrift.toFixed(2)}%
+          {stats.energyError !== null && (
+            <span title="Numerical error in total energy since the start. Only meaningful with fully elastic collisions; lower elasticity removes energy on purpose.">
+              Energy error: {stats.energyError.toFixed(2)}%
             </span>
           )}
           {Object.entries(CHARGE_TYPES)

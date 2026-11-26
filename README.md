@@ -1,18 +1,23 @@
 # Molecule Collisions
 
 A 2D simulation of particles (molecules/ions) moving and colliding inside a box.
-Particles get a random charge (positive = yellow, negative = red), interact through
-a 2D Coulomb force and collide with each other and the walls.
+Two modes: **gravity only** (every particle attracts every other), or **gravity +
+electric**, where particles can be positive (yellow), negative (red) or neutral
+(white). Both forces are inverse-square, and the ratio between their constants is
+the real one, ke·e² / (G·mp²) ≈ 1.24 × 10³⁶ (masses in proton masses, charges in
+elementary charges). That means gravity is invisible whenever charges are present,
+just as in nature.
 
 ## Numerics
 
 - **Velocity Verlet** (symplectic, time-reversible): total energy stays bounded
-  instead of drifting; the "Energy drift" stat shows this live.
+  instead of drifting; the "Energy error" stat shows this live.
 - **Multiple time stepping** (impulse r-RESPA): the O(N²) Coulomb force is
   recomputed only as often as the accelerations require, while the cheap
   drift + collision handling is substepped by velocity so nothing tunnels.
-- **Impulse-based hard-disk collisions** with an adjustable coefficient of
-  restitution, detected with a uniform spatial grid (O(N)).
+- **Hard-disk collisions** resolved at the exact moment of contact (each
+  colliding pair is rewound to contact, bounced, and replayed), with an
+  adjustable coefficient of restitution, detected with a uniform spatial grid.
 - Plummer-softened forces, typed arrays, batched canvas drawing, and an
   animation loop that runs outside React.
 
