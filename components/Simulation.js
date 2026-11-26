@@ -74,7 +74,15 @@ const clearCanvas = (ctx) => {
 };
 
 export default function Simulation() {
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const [storedSettings, setSettings] = useState(DEFAULT_SETTINGS);
+  // Fill in any missing keys from the defaults (e.g. state kept by hot reload
+  // from before a new setting existed).
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    ...storedSettings,
+    chargeTypes: { ...DEFAULT_SETTINGS.chargeTypes, ...storedSettings.chargeTypes },
+    masses: { ...DEFAULT_SETTINGS.masses, ...storedSettings.masses },
+  };
   // "setup" -> "running" <-> "paused"
   const [phase, setPhase] = useState("setup");
   const [particles, setParticles] = useState([]);
