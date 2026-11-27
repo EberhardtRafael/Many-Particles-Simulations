@@ -20,6 +20,8 @@ import {
   WORLD_WIDTH,
 } from "../lib/physics";
 import { classicalTypes, maxLevelFor } from "../lib/setup";
+import { ENCOUNTERS } from "../lib/tidal";
+import { TIDAL_RGB } from "../lib/diagnostics";
 
 // Stars first: they are the main act, and the tab visitors land on.
 const MODES = {
@@ -43,6 +45,17 @@ const MODES = {
       title: "How dark matter was discovered",
       text: "A spinning disc galaxy inside an invisible halo of dark matter. Its outer stars move far too fast for the visible matter alone to hold them.",
       tip: "Press Start, turn on the rotation map, then switch the dark matter off.",
+    },
+  },
+  tidal: {
+    label: "Tidal tails",
+    short: "Tails",
+    summary:
+      "Two galaxies pass close by. The pull of each one stretches the other's disc: stars on the far side and the near side are pulled differently, and the difference (the tide) flings them into long tails and bridges. Each galaxy is one moving body (its dark halo and bulge); its stars are tracers that feel both galaxies, as in Toomre & Toomre's classic 1972 model.",
+    intro: {
+      title: "How galaxies grow tails",
+      text: "Two spiral galaxies swing past each other. Their tides pull long streams of stars out of both discs, then the galaxies fall back together and merge.",
+      tip: "Press Start, then drag to look from different angles.",
     },
   },
   classical: {
@@ -119,8 +132,16 @@ const GALAXY_DEFAULTS = {
   blackHole: "none",
   accuracy: "balanced",
 };
+const MAX_TIDAL_STARS = 30000;
+const TIDAL_DEFAULTS = {
+  numberOfParticles: 12000,
+  encounter: "antennae",
+  pericentre: 12, // kpc
+  friction: true,
+};
 const DEFAULTS = {
   galaxy: GALAXY_DEFAULTS,
+  tidal: TIDAL_DEFAULTS,
   classical: CLASSICAL_DEFAULTS,
   atomic: ATOMIC_DEFAULTS,
   gravity: GRAVITY_DEFAULTS,
@@ -520,7 +541,7 @@ export default function Simulation() {
       ? settings.numberOfNuclei > 0
       : mode === "gravity"
         ? settings.numberOfStars > 1
-        : mode === "galaxy"
+        : mode === "galaxy" || mode === "tidal"
           ? settings.numberOfParticles > 1
           : settings.numberOfParticles > 0 && selectedTypes > 0);
 
@@ -554,6 +575,11 @@ export default function Simulation() {
         <span title="Simulated time, and the same in initial crossing times (the time a star takes to cross the cluster).">
           Time: {(stats.simTime * stats.frameMyr).toFixed(2)} Myr (
           {(stats.simTime / 150).toFixed(1)} t<sub>cross</sub>)
+        </span>
+      )}
+      {!isSetup && mode === "tidal" && stats.charts?.separation != null && (
+        <span title="Simulated time, and the distance between the two galaxies' centres.">
+          Time: {formatMyr(stats.simTime)} · apart: {stats.charts.separation.toFixed(1)} kpc
         </span>
       )}
       {!isSetup && mode === "galaxy" && stats.period > 0 && (
@@ -769,6 +795,14 @@ export default function Simulation() {
               ` · ${stats.charts.outside.toLocaleString()} beyond the view`}
           </p>
         )}
+        {!isSetup && mode === "tidal" && stats.charts?.stars > 0 && (
+          <p className="hint events">
+            {stats.charts.stars.toLocaleString()} tracer stars · in tails and bridges{" "}
+            {(100 * stats.charts.tails).toFixed(0)}%
+            {stats.charts.captured > 0 &&
+              ` · captured by the other galaxy ${(100 * stats.charts.captured).toFixed(0)}%`}
+          </p>
+        )}
         {!isSetup && mode === "gravity" && stats.charts && (
           <p className="hint events">
             Stars {stats.charts.stars.toLocaleString()}
@@ -835,6 +869,8 @@ export default function Simulation() {
                 <AtomicSetup settings={settings} update={update} />
               ) : mode === "galaxy" ? (
                 <GalaxySetup settings={settings} update={update} />
+              ) : mode === "tidal" ? (
+                <TidalSetup settings={settings} update={update} />
               ) : (
                 <GravitySetup settings={settings} update={update} />
               )}
@@ -851,13 +887,15 @@ export default function Simulation() {
                   }
                 />
               )}
-              <Select
-                label="Integration accuracy"
-                options={ACCURACY_LEVELS}
-                value={settings.accuracy}
-                onChange={(v) => update("accuracy", v)}
-                hint="Precise takes smaller time steps: lower energy error, slower."
-              />
+              {mode !== "tidal" && (
+                <Select
+                  label="Integration accuracy"
+                  options={ACCURACY_LEVELS}
+                  value={settings.accuracy}
+                  onChange={(v) => update("accuracy", v)}
+                  hint="Precise takes smaller time steps: lower energy error, slower."
+                />
+              )}
             </fieldset>
             {!isSetup && (
               <p className="hint">Locked while running. Press ⚙ New setup to change them.</p>
@@ -1129,6 +1167,53 @@ function AtomicSetup({ settings, update }) {
   );
 }
 
+function TidalSetup({ settings, update }) {
+  const encounter = ENCOUNTERS[settings.encounter] || ENCOUNTERS.antennae;
+  return (
+    <>
+      <Select
+        label="Encounter"
+        options={ENCOUNTERS}
+        value={settings.encounter}
+        onChange={(v) => update("encounter", v)}
+        hint={encounter.hint}
+      />
+      <NumberField
+        label={`Stars (max ${MAX_TIDAL_STARS.toLocaleString()})`}
+        value={settings.numberOfParticles}
+        max={MAX_TIDAL_STARS}
+        onChange={(v) => update("numberOfParticles", v)}
+      />
+      <small className="hint">
+        Tracer stars feel the galaxies but not each other, so many are cheap: more stars, finer
+        tails.
+      </small>
+      {encounter.orbit !== "headOn" && (
+        <Slider
+          label="Closest approach"
+          min={5}
+          max={40}
+          step={1}
+          value={settings.pericentre}
+          onChange={(v) => update("pericentre", v)}
+          format={(v) => `${v} kpc`}
+          hint="Each disc is 11 kpc across its radius. Close passes tear long tails; distant ones only raise gentle arms."
+        />
+      )}
+      <Select
+        label="Halo friction"
+        options={{
+          yes: { label: "On: the galaxies can merge" },
+          no: { label: "Off: they pass and part forever" },
+        }}
+        value={settings.friction ? "yes" : "no"}
+        onChange={(v) => update("friction", v === "yes")}
+        hint="Real galaxies sit in huge dark matter halos that soak up their orbital energy when they overlap (dynamical friction), so after a pass or two they fall together and merge. Off, you see the bare tidal effect of Toomre's original model."
+      />
+    </>
+  );
+}
+
 function GalaxySetup({ settings, update }) {
   return (
     <>
@@ -1359,6 +1444,29 @@ function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false }) {
       </div>
     );
   }
+  if (mode === "tidal") {
+    const css = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`;
+    return (
+      <div className="legend" aria-label="Legend">
+        {TIDAL_RGB.map(([inner, outer], k) => (
+          <span key={k} className="legend-ages">
+            {k === 0 ? "first galaxy:" : "second:"}
+            <span className="dot" style={{ background: css(inner) }} />
+            inner disc
+            <span className="dot" style={{ background: css(outer) }} />
+            outer
+          </span>
+        ))}
+        <span>
+          <span className="dot glow" style={{ background: "rgb(255,237,204)" }} />
+          centre (halo and bulge)
+        </span>
+        <span className="hint">
+          view {formatPc(80 / zoom)} × {formatPc(60 / zoom)} kpc
+        </span>
+      </div>
+    );
+  }
   if (mode === "gravity") {
     const toCss = (T) =>
       `rgb(${temperatureColor(T)
@@ -1455,6 +1563,26 @@ function Limits({ mode, charts, settings, running }) {
           <li>
             <strong>Ever-smaller time steps.</strong> Tighter orbits are faster, so the run slows
             down (“slow motion”) instead of losing accuracy.
+          </li>
+        </ul>
+      ) : mode === "tidal" ? (
+        <ul>
+          <li>
+            <strong>Stars don't pull.</strong> The disc stars are tracers: they feel the two
+            galaxies but not each other, so the tails can't clump or form spiral arms of their own
+            (Toomre &amp; Toomre's “restricted” model).
+          </li>
+          <li>
+            <strong>Rigid galaxies.</strong> Each galaxy's halo and bulge is one round body that
+            moves but never stretches; real halos are torn by the same tides.
+          </li>
+          <li>
+            <strong>Friction by recipe.</strong> The merger is a toy drag while the halos overlap,
+            standing in for dynamical friction from billions of dark matter particles.
+          </li>
+          <li>
+            <strong>No gas.</strong> Real encounters squeeze gas into bursts of star formation (try
+            the Galaxy tab for gas).
           </li>
         </ul>
       ) : mode === "galaxy" ? (

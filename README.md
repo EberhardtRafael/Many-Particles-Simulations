@@ -1,9 +1,9 @@
 # Many Particles Simulation
 
-Interactive many-particle simulations in four tabs: star clusters forming
-(the landing tab), a galaxy with dark matter, gas and an active nucleus, and
-two tabs that tell why atoms need quantization (the classical atom, then the
-Bohr atom).
+Interactive many-particle simulations in five tabs: star clusters forming
+(the landing tab), a galaxy with dark matter, gas and an active nucleus,
+galaxies tearing tidal tails out of each other, and two tabs that tell why
+atoms need quantization (the classical atom, then the Bohr atom).
 
 ## Classical atom
 
@@ -107,6 +107,31 @@ It stays a toy on purpose: at most 10⁴ particles with direct gravity, and
 simple recipes for cooling, star formation and feedback; with gas the energy
 check drifts by a few per cent.
 
+Stars and galaxies fly free: only the charges of the atom tabs bounce off the
+frame's walls.
+
+## Tidal tails
+
+Two galaxies swing past each other, in the restricted model with which Alar
+and Juri Toomre explained tidal tails and bridges in 1972 (`lib/tidal.js`):
+
+- Each galaxy is one moving Plummer sphere (its dark halo and bulge); the
+  two pull on each other.
+- Its disc stars are massless tracers on circular orbits: they feel both
+  galaxies but not each other, so tens of thousands cost little (direct
+  sums over two bodies, on the CPU).
+- Presets: two equal prograde discs (long twin tails, like the Antennae),
+  prograde against retrograde (only the prograde disc is torn), a small
+  companion passing (a tail and a bridge, like the Whirlpool), and a
+  companion dropped through the centre (an expanding ring, like the
+  Cartwheel). Parabolic orbits with an adjustable closest approach.
+- Halo friction (optional): a toy dynamical friction damps the galaxies'
+  relative motion while their halos overlap, so they fall back and merge;
+  momentum is conserved and the energy removed is booked.
+- Charts: the distance between the galaxies over time, and the share of
+  stars in tails and bridges or captured by the other galaxy. Stars are
+  coloured by the galaxy they came from.
+
 ## Viewing
 
 Drag the frame to move around (in 3D: to rotate; shift-drag or two fingers
@@ -171,6 +196,7 @@ Then open http://localhost:3000.
 - `lib/stellar.js`: stellar evolution (lifetimes, giants, white dwarfs, neutron stars)
 - `lib/sph.js`: galaxy gas (SPH, cooling, star formation, supernova feedback)
 - `lib/agn.js`: the galaxy's central black hole (accretion, luminosity, feedback)
+- `lib/tidal.js`: galaxy encounters (restricted model, halo friction)
 - `lib/view.js`: the camera (2D, or 3D with rotation and perspective)
 
 The original Create React App version and its backups are kept in the

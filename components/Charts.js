@@ -742,6 +742,76 @@ const formatMass = (m) => {
   return `${(m / 10 ** e).toFixed(1)}×10${String(e).replace(/[0-9]/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])}`;
 };
 
+function TidalCharts({ charts }) {
+  if (!charts?.history?.length) {
+    return (
+      <aside className="charts">
+        <section className="panel">
+          <h2>Encounter</h2>
+          <p className="hint">
+            Once the galaxies move: how far apart they are, and how many stars the tides pull out
+            into tails and bridges.
+          </p>
+        </section>
+      </aside>
+    );
+  }
+  const last = charts.history[charts.history.length - 1];
+  return (
+    <aside className="charts">
+      <section className="panel">
+        <div className="chart-header">
+          <h2>Encounter</h2>
+        </div>
+        <figure className="chart">
+          <figcaption>
+            <strong>Distance between the galaxies</strong>
+            <span>{last.separation.toFixed(1)} kpc</span>
+          </figcaption>
+          <HistoryChart
+            history={charts.history}
+            series={[{ key: "separation", color: "#ffd479" }]}
+            yLabel="kpc"
+            xLabel="time (Gyr)"
+          />
+          <p className="chart-note">
+            Each dip is a close pass. With halo friction every swing is shorter, until the two
+            centres settle into one: a merger.
+          </p>
+        </figure>
+        <figure className="chart">
+          <figcaption>
+            <strong>Stars pulled out</strong>
+            <span>{last.tails.toFixed(0)}% in tails</span>
+          </figcaption>
+          <HistoryChart
+            history={charts.history}
+            series={[
+              { key: "tails", color: "#64d2ff" },
+              { key: "captured", color: "#ff9f6b" },
+            ]}
+            yLabel="% of stars"
+            xLabel="time (Gyr)"
+          />
+          <p className="chart-note">
+            <span className="swatch-label">
+              <span className="swatch" style={{ background: "#64d2ff" }} />
+              in tails and bridges (beyond 1.5 disc radii)
+            </span>
+            <span className="swatch-label">
+              <span className="swatch" style={{ background: "#ff9f6b" }} />
+              captured by the other galaxy
+            </span>
+            <br />
+            Tides stretch a disc along the line to the other galaxy: the near side is pulled harder
+            than the centre, the far side less, so stars stream out on both sides.
+          </p>
+        </figure>
+      </section>
+    </aside>
+  );
+}
+
 function GalaxyCharts({ charts }) {
   if (!charts?.curve) {
     return (
@@ -871,6 +941,7 @@ function GalaxyCharts({ charts }) {
 export default function Charts({ mode, charts, radiationOn, running }) {
   if (mode === "gravity") return <GravityCharts charts={charts} />;
   if (mode === "galaxy") return <GalaxyCharts charts={charts} />;
+  if (mode === "tidal") return <TidalCharts charts={charts} />;
   return <SpeciesCharts mode={mode} charts={charts} radiationOn={radiationOn} running={running} />;
 }
 
