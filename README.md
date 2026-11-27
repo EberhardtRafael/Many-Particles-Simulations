@@ -122,4 +122,5 @@ Then open http://localhost:3000.
 - `lib/setup.js`: initial conditions (charges, hydrogen, star clusters)
 - `lib/stellar.js`: stellar evolution (lifetimes, giants, white dwarfs, neutron stars)
 
-The original Create React App version is kept on the `backup/original-cra` branch.
+The original Create React App version and its backups are kept in the
+[first-project](https://github.com/EberhardtRafael/first-project) repository (`backup/*` branches).
