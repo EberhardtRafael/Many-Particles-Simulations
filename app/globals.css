@@ -95,8 +95,12 @@ button.link:disabled {
 }
 
 .topbar h1 {
-  margin: 0 auto 0 4px;
-  font-size: 1.1rem;
+  /* After the tabs (which sit at the far left), pushing the drawer buttons
+     to the right. */
+  margin: 0 auto 0 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #9a9a9a;
   letter-spacing: 0.01em;
   white-space: nowrap;
   overflow: hidden;
@@ -109,7 +113,7 @@ button.link:disabled {
   }
 
   .tabs {
-    margin-left: auto;
+    margin-right: auto;
   }
 }
 
@@ -621,7 +625,7 @@ fieldset:disabled {
   }
 
   .tabs {
-    margin: 0 auto;
+    margin: 0 auto 0 0;
   }
 
   .stage {

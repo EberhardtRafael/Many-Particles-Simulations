@@ -21,24 +21,40 @@ import {
 } from "../lib/physics";
 import { classicalTypes, maxLevelFor } from "../lib/setup";
 
+// Stars first: they are the main act, and the tab visitors land on.
 const MODES = {
+  gravity: {
+    label: "Gravity (stars)",
+    short: "Stars",
+    summary:
+      "Newtonian gravity only, no relativity. Stars fall together, relax into star clusters with a dense core and a halo, and the heavy stars sink to the centre. Colliding stars merge, and the collision energy becomes heat inside them.",
+    intro: {
+      title: "Watch a star cluster form",
+      text: "Thousands of stars fall together under their own gravity, settle into a cluster, age and die as white dwarfs, neutron stars or black holes.",
+      tip: "Press Start, then drag to rotate and scroll to zoom.",
+    },
+  },
   classical: {
     label: "Classical",
     short: "Classical",
     summary:
       "Point charges with Coulomb forces and nothing else. Watch electrons and protons bind into “atoms” of any size and energy, and, with radiation on, spiral in. This is why quantization is needed.",
+    intro: {
+      title: "Why classical atoms can't work",
+      text: "Electrons and protons with nothing but electric forces bind into “atoms” of any size and energy, and with radiation they spiral in.",
+      tip: "Press Start and watch the bound-pair chart.",
+    },
   },
   atomic: {
     label: "Semi-classical (Bohr)",
     short: "Bohr",
     summary:
       "Hydrogen with Bohr's rule L = nħ: atoms have real sizes and energy levels, collisions excite and ionize them, and they glow at sharp spectral lines. It has its own limits, listed under “What this model gets wrong”.",
-  },
-  gravity: {
-    label: "Gravity (stars)",
-    short: "Stars",
-    summary:
-      "Newtonian gravity only, no relativity. Stars fall together, relax into star clusters with a dense core and a halo, and the heavy stars sink to the centre. Colliding stars merge, and the collision energy becomes heat inside them.",
+    intro: {
+      title: "Hydrogen with Bohr's quantum rule",
+      text: "Atoms with real energy levels: a hot gas of electrons and protons recombines, collisions excite and ionize atoms, and they glow at sharp spectral lines.",
+      tip: "Press Start and open the spectrum chart.",
+    },
   },
 };
 
@@ -118,7 +134,7 @@ const withDefaults = (defaults, stored) => {
 };
 
 export default function Simulation() {
-  const [mode, setMode] = useState("classical");
+  const [mode, setMode] = useState("gravity");
   const [stored, setStored] = useState(DEFAULTS);
   const settings = withDefaults(DEFAULTS[mode], stored[mode] || {});
   const [playback, setPlayback] = useState(DEFAULT_PLAYBACK);
@@ -481,16 +497,6 @@ export default function Simulation() {
   return (
     <div className={maximized ? "app maximized" : "app"}>
       <header className="topbar">
-        <button
-          type="button"
-          className={setupOpen ? "drawer-toggle active" : "drawer-toggle"}
-          aria-expanded={setupOpen}
-          aria-controls="setup-drawer"
-          onClick={() => setSetupOpen((o) => !o)}
-        >
-          ⚙<span className="label"> Setup</span>
-        </button>
-        <h1>Many Particles Simulation</h1>
         <div className="tabs" role="tablist" aria-label="Model">
           {Object.entries(MODES).map(([key, m]) => (
             <button
@@ -506,6 +512,16 @@ export default function Simulation() {
             </button>
           ))}
         </div>
+        <h1>Many Particles Simulation</h1>
+        <button
+          type="button"
+          className={setupOpen ? "drawer-toggle active" : "drawer-toggle"}
+          aria-expanded={setupOpen}
+          aria-controls="setup-drawer"
+          onClick={() => setSetupOpen((o) => !o)}
+        >
+          ⚙<span className="label"> Setup</span>
+        </button>
         <button
           type="button"
           className={chartsOpen ? "drawer-toggle active" : "drawer-toggle"}
