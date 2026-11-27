@@ -12,15 +12,7 @@ body {
 }
 
 main {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 24px 16px;
-  text-align: center;
-}
-
-h1 {
-  margin: 0 0 16px;
+  min-height: 100dvh;
 }
 
 h2 {
@@ -78,28 +70,43 @@ button.link:disabled {
   opacity: 1;
 }
 
-/* ---- tabs */
+/* ---- app shell */
 
-.simulation {
-  width: 100%;
+.app {
   display: flex;
   flex-direction: column;
+  min-height: 100dvh;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #262626;
+}
+
+.topbar h1 {
+  margin: 0 auto 0 0;
+  font-size: 1.15rem;
+  letter-spacing: 0.01em;
 }
 
 .tabs {
   display: inline-flex;
-  padding: 4px;
-  gap: 4px;
+  flex-wrap: wrap;
+  padding: 3px;
+  gap: 3px;
   background: #1b1b1b;
   border: 1px solid #333;
-  border-radius: 10px;
+  border-radius: 9px;
 }
 
 .tab {
-  padding: 8px 18px;
+  padding: 6px 14px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   background: none;
   font-weight: 600;
 }
@@ -109,43 +116,75 @@ button.link:disabled {
 }
 
 .mode-summary {
-  max-width: 760px;
-  margin: 10px 0 20px;
+  margin: 0;
   color: #bbb;
-  font-size: 0.92rem;
+  font-size: 0.85rem;
   line-height: 1.45;
 }
 
-/* ---- layout: controls | canvas | charts
-   The canvas width depends only on the window width (never on content), so
-   it can't resize while the simulation runs. 100vw ignores scrollbars. */
+/* ---- workspace: controls | canvas | charts
+   The canvas size depends only on the window (never on the content), so it
+   can't change while the simulation runs: as wide as the free width allows
+   and short enough that it, its toolbar and the stats fit the window height
+   (--chrome). 100vw ignores scrollbars. */
 
-.layout {
-  --stage: min(800px, calc(100vw - 48px));
+.workspace {
+  --chrome: 230px;
+  --stage: calc(100vw - 32px);
   display: grid;
-  gap: 24px;
-  justify-content: center;
+  gap: 16px;
+  padding: 12px 16px;
   align-items: start;
-  text-align: left;
   grid-template-columns: var(--stage);
   grid-template-areas: "side" "stage" "charts";
 }
 
+/* Medium screens: controls beside the canvas, charts below it. */
 @media (min-width: 900px) {
-  .layout {
-    --stage: min(800px, calc(100vw - 400px));
+  .workspace {
+    --stage: min(calc(100vw - 300px - 64px), calc((100dvh - var(--chrome)) * 4 / 3));
     grid-template-columns: 300px var(--stage);
     grid-template-rows: auto 1fr;
     grid-template-areas: "side stage" "side charts";
   }
+
+  .sidebar {
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: 12px;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
 }
 
-@media (min-width: 1480px) {
-  .layout {
-    --stage: min(800px, calc(100vw - 740px));
-    grid-template-columns: 300px var(--stage) 340px;
-    grid-template-rows: auto;
+/* Wide screens: three columns filling the window; each scrolls on its own. */
+@media (min-width: 1200px) {
+  .app {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .workspace {
+    --stage: min(calc(100vw - 300px - 300px - 80px), calc((100dvh - var(--chrome)) * 4 / 3));
+    flex: 1;
+    min-height: 0;
+    grid-template-columns: 300px var(--stage) minmax(300px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     grid-template-areas: "side stage charts";
+    align-items: stretch;
+  }
+
+  .sidebar,
+  .stage,
+  .charts {
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+
+  .sidebar {
+    grid-row: auto;
+    position: static;
   }
 }
 
@@ -153,8 +192,9 @@ button.link:disabled {
   grid-area: side;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
   min-width: 0;
+  padding-right: 2px;
 }
 
 .stage {
@@ -162,7 +202,7 @@ button.link:disabled {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: var(--stage);
 }
 
@@ -175,7 +215,46 @@ button.link:disabled {
   background: #1b1b1b;
   border: 1px solid #333;
   border-radius: 8px;
-  padding: 16px;
+  padding: 14px;
+}
+
+/* Collapsible sidebar sections. */
+.section {
+  background: #1b1b1b;
+  border: 1px solid #333;
+  border-radius: 8px;
+}
+
+.section > summary {
+  padding: 10px 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.section > summary::after {
+  content: "▾";
+  color: #888;
+  transition: transform 0.15s;
+}
+
+.section:not([open]) > summary::after {
+  transform: rotate(-90deg);
+}
+
+.section-body {
+  padding: 0 14px 14px;
+}
+
+.backend {
+  margin: 0;
 }
 
 /* ---- form */
@@ -212,6 +291,15 @@ fieldset:disabled {
   justify-content: space-between;
   align-items: baseline;
   gap: 8px;
+}
+
+.field select {
+  padding: 6px 8px;
+  background: #111;
+  color: #eee;
+  border: 1px solid #444;
+  border-radius: 4px;
+  font: inherit;
 }
 
 .field input[type="number"] {
@@ -263,6 +351,10 @@ fieldset:disabled {
   justify-content: center;
 }
 
+.controls .hint {
+  margin-left: 4px;
+}
+
 .canvas-holder {
   width: 100%;
 }
@@ -311,7 +403,7 @@ fieldset:disabled {
 
 /* ---- limits */
 
-.limits ul {
+.limits-list ul {
   margin: 0;
   padding-left: 18px;
   display: flex;
@@ -322,7 +414,7 @@ fieldset:disabled {
   color: #ccc;
 }
 
-.limits .live {
+.limits-list .live {
   color: #ffcc66;
 }
 
@@ -411,4 +503,21 @@ fieldset:disabled {
   height: 3px;
   margin-right: 4px;
   border-radius: 2px;
+}
+
+.chart-canvas.tall {
+  height: 230px;
+}
+
+.charts .panel {
+  border: 0;
+  background: none;
+  padding: 0;
+}
+
+.charts figure.chart {
+  background: #1b1b1b;
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 10px 12px 12px;
 }

@@ -115,7 +115,9 @@ export default function Simulation() {
   // hand it to the simulation worker.
   useEffect(() => {
     const canvas = document.createElement("canvas");
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // Rendered at 2× the world size so it stays sharp when the canvas is
+    // shown larger than 800 px (it scales with the window).
+    const dpr = Math.max(2, Math.min(window.devicePixelRatio || 1, 3));
     canvas.width = WORLD_WIDTH * dpr;
     canvas.height = WORLD_HEIGHT * dpr;
     canvas.className = "sim-canvas";
@@ -207,28 +209,62 @@ export default function Simulation() {
   const activeSettings = runInfo?.settings || settings;
   const radiationOn = mode !== "gravity" && (activeSettings.radiation || "off") !== "off";
 
-  return (
-    <div className="simulation">
-      <div className="tabs" role="tablist" aria-label="Model">
-        {Object.entries(MODES).map(([key, m]) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={mode === key}
-            className={mode === key ? "tab active" : "tab"}
-            onClick={() => switchMode(key)}
-          >
-            {m.label}
-          </button>
-        ))}
-      </div>
-      <p className="mode-summary">{MODES[mode].summary}</p>
+  const statusLine = (
+    <div className="stats">
+      <span>
+        <strong>{phase}</strong>
+      </span>
+      <span>Frames: {stats.frames}</span>
+      {phase === "running" && stats.fps > 0 && <span>FPS: {stats.fps}</span>}
+      {!isSetup && <span>Physics: {stats.physicsMs.toFixed(1)} ms</span>}
+      {!isSetup && stats.simSpeed < 0.98 && (
+        <span
+          className="warn"
+          title="Tight orbits need tiny time steps. Instead of losing accuracy, each frame advances less simulated time."
+        >
+          Slow motion: {stats.simSpeed.toFixed(2)}×
+        </span>
+      )}
+      {stats.energyError !== null && (
+        <span title="Error in total energy (kinetic + potential + internal + radiated + ejected) since the start, relative to the kinetic energy. Collisions, level jumps, radiation and mass loss are all accounted, so this measures only the integrator.">
+          Energy error: {stats.energyError.toFixed(2)}%
+        </span>
+      )}
+      {!isSetup && radiationOn && <span>Radiated: {stats.radiatedEV?.toFixed(1)} eV</span>}
+      {!isSetup && mode === "gravity" && stats.frameMyr > 0 && (
+        <span title="Simulated time, and the same in initial crossing times (the time a star takes to cross the cluster).">
+          Time: {(stats.simTime * stats.frameMyr).toFixed(2)} Myr (
+          {(stats.simTime / 150).toFixed(1)} t<sub>cross</sub>)
+        </span>
+      )}
+    </div>
+  );
 
-      <div className="layout">
-        <div className="sidebar">
-          <section className="panel">
-            <h2>Initial conditions</h2>
+  return (
+    <div className="app">
+      <header className="topbar">
+        <h1>Many Particles Simulation</h1>
+        <div className="tabs" role="tablist" aria-label="Model">
+          {Object.entries(MODES).map(([key, m]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={mode === key}
+              className={mode === key ? "tab active" : "tab"}
+              onClick={() => switchMode(key)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div className="workspace">
+        <aside className="sidebar">
+          <p className="mode-summary">{MODES[mode].summary}</p>
+
+          <Section title="Initial conditions" defaultOpen>
             <fieldset disabled={!isSetup}>
               {mode === "classical" ? (
                 <ClassicalSetup
@@ -243,7 +279,7 @@ export default function Simulation() {
                 <GravitySetup settings={settings} update={update} />
               )}
               {mode !== "gravity" && (
-                <Choice
+                <Select
                   label="Radiation"
                   options={RADIATION_LEVELS}
                   value={settings.radiation}
@@ -255,7 +291,7 @@ export default function Simulation() {
                   }
                 />
               )}
-              <Choice
+              <Select
                 label="Integration accuracy"
                 options={ACCURACY_LEVELS}
                 value={settings.accuracy}
@@ -263,10 +299,9 @@ export default function Simulation() {
                 hint="Precise takes smaller time steps: lower energy error, slower."
               />
             </fieldset>
-          </section>
+          </Section>
 
-          <section className="panel">
-            <h2>Playback</h2>
+          <Section title="Playback" defaultOpen>
             <div className="fields">
               <Slider
                 label="Simulation speed"
@@ -286,17 +321,39 @@ export default function Simulation() {
                 onChange={(v) => updatePlayback("fps", v)}
               />
             </div>
-          </section>
+          </Section>
 
-          <Limits mode={mode} charts={stats.charts} settings={activeSettings} running={!isSetup} />
-        </div>
+          <Section title="What this model gets wrong">
+            <Limits
+              mode={mode}
+              charts={stats.charts}
+              settings={activeSettings}
+              running={!isSetup}
+            />
+          </Section>
+
+          {backend && (
+            <p className="hint backend">
+              Forces:{" "}
+              {!isSetup && backend.gpuInUse === false
+                ? "CPU (small system)"
+                : backend.gpuForces
+                  ? "GPU"
+                  : "CPU (no GPU float support)"}{" "}
+              · Rendering: {backend.renderer === "webgl" ? "WebGL" : "2D canvas"}
+            </p>
+          )}
+        </aside>
 
         <section className="stage">
           <div className="controls">
             {isSetup ? (
-              <button className="primary" onClick={start} disabled={!canStart}>
-                ▶ Start simulation
-              </button>
+              <>
+                <button className="primary" onClick={start} disabled={!canStart}>
+                  ▶ Start simulation
+                </button>
+                <span className="hint">Set the initial conditions, then press Start.</span>
+              </>
             ) : (
               <>
                 <button className="primary" onClick={togglePause}>
@@ -320,44 +377,14 @@ export default function Simulation() {
             nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)}
             settings={activeSettings}
           />
-
-          <div className="stats">
-            <span>
-              Status: <strong>{phase}</strong>
-            </span>
-            <span>Frames: {stats.frames}</span>
-            {phase === "running" && stats.fps > 0 && <span>FPS: {stats.fps}</span>}
-            {!isSetup && <span>Physics: {stats.physicsMs.toFixed(1)} ms/frame</span>}
-            {!isSetup && stats.simSpeed < 0.98 && (
-              <span
-                className="warn"
-                title="Tight orbits need tiny time steps. Instead of losing accuracy, each frame advances less simulated time."
-              >
-                Slow motion: {stats.simSpeed.toFixed(2)}×
-              </span>
-            )}
-            {stats.energyError !== null && (
-              <span title="Error in total energy (kinetic + potential + internal + radiated) since the start, relative to the kinetic energy. Collisions, level jumps and radiation are all accounted, so this measures only the integrator.">
-                Energy error: {stats.energyError.toFixed(2)}%
-              </span>
-            )}
-            {!isSetup && radiationOn && mode !== "gravity" && (
-              <span>Radiated: {stats.radiatedEV?.toFixed(1)} eV</span>
-            )}
-            {!isSetup && mode === "gravity" && stats.frameMyr > 0 && (
-              <span title="Simulated time, and the same in initial crossing times (the time a star takes to cross the cluster).">
-                Time: {(stats.simTime * stats.frameMyr).toFixed(2)} Myr (
-                {(stats.simTime / 150).toFixed(1)} t<sub>cross</sub>)
-              </span>
-            )}
-          </div>
+          {statusLine}
           {!isSetup && mode === "gravity" && stats.charts && (
             <p className="hint events">
               Stars {stats.charts.stars.toLocaleString()}
               {stats.charts.outside > 0 &&
                 ` (${stats.charts.outside.toLocaleString()} beyond the view)`}{" "}
               · mergers {stats.events.merger.toLocaleString()} · collision heat{" "}
-              {(stats.heatFraction * 100).toFixed(1)}% of the cluster's initial energy
+              {(stats.heatFraction * 100).toFixed(1)}% of the initial energy
             </p>
           )}
           {!isSetup && mode === "atomic" && stats.events && (
@@ -369,23 +396,21 @@ export default function Simulation() {
               {radiationOn && ` · photons ${stats.events.emission.toLocaleString()}`}
             </p>
           )}
-          {backend && (
-            <p className="hint">
-              Forces:{" "}
-              {!isSetup && backend.gpuInUse === false
-                ? "CPU (small system)"
-                : backend.gpuForces
-                  ? "GPU"
-                  : "CPU (no GPU float support)"}{" "}
-              · Rendering: {backend.renderer === "webgl" ? "WebGL" : "2D canvas"}
-            </p>
-          )}
-          {isSetup && <p className="hint">Set the initial conditions, then press Start.</p>}
         </section>
 
         <Charts mode={mode} charts={stats.charts} radiationOn={radiationOn} running={!isSetup} />
       </div>
     </div>
+  );
+}
+
+// Collapsible sidebar section.
+function Section({ title, defaultOpen = false, children }) {
+  return (
+    <details className="section" open={defaultOpen || undefined}>
+      <summary>{title}</summary>
+      <div className="section-body">{children}</div>
+    </details>
   );
 }
 
@@ -511,25 +536,12 @@ function AtomicSetup({ settings, update }) {
         merge into the continuum.
       </small>
 
-      <div className="field">
-        <span>Start as</span>
-        <div className="toggle-group">
-          <button
-            type="button"
-            className={settings.start === "atoms" ? "active" : ""}
-            onClick={() => update("start", "atoms")}
-          >
-            Neutral atoms (n = 1)
-          </button>
-          <button
-            type="button"
-            className={settings.start === "plasma" ? "active" : ""}
-            onClick={() => update("start", "plasma")}
-          >
-            Ionized plasma
-          </button>
-        </div>
-      </div>
+      <Select
+        label="Start as"
+        options={{ atoms: { label: "Neutral atoms (n = 1)" }, plasma: { label: "Ionized plasma" } }}
+        value={settings.start}
+        onChange={(v) => update("start", v)}
+      />
 
       <LogSlider
         label="Initial temperature"
@@ -544,25 +556,13 @@ function AtomicSetup({ settings, update }) {
         of thousands of kelvin).
       </small>
 
-      <div className="field">
-        <span>Proton / electron mass ratio</span>
-        <div className="toggle-group">
-          {MASS_RATIOS.map((r) => (
-            <button
-              key={r.label}
-              type="button"
-              className={settings.massRatio === r.value ? "active" : ""}
-              onClick={() => update("massRatio", r.value)}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
-        <small className="hint">
-          Electrons move √ratio times faster than protons. A smaller ratio runs much faster and
-          keeps the physics qualitatively the same (a standard plasma-simulation trick).
-        </small>
-      </div>
+      <Select
+        label="Proton / electron mass ratio"
+        options={Object.fromEntries(MASS_RATIOS.map((r) => [String(r.value), r]))}
+        value={String(settings.massRatio)}
+        onChange={(v) => update("massRatio", Number(v))}
+        hint="Electrons move √ratio times faster than protons. A smaller ratio runs much faster and keeps the physics qualitatively the same (a standard plasma-simulation trick)."
+      />
     </>
   );
 }
@@ -578,31 +578,22 @@ function GravitySetup({ settings, update }) {
         onChange={(v) => update("numberOfStars", v)}
       />
 
-      <div className="field">
-        <span>Starting structure</span>
-        <div className="toggle-group">
-          {Object.entries(STRUCTURES).map(([key, s]) => (
-            <button
-              key={key}
-              type="button"
-              className={settings.structure === key ? "active" : ""}
-              onClick={() => {
-                update("structure", key);
-                update("virial", s.virial);
-              }}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-        <small className="hint">
-          {settings.structure === "collapse"
+      <Select
+        label="Starting structure"
+        options={STRUCTURES}
+        value={settings.structure}
+        onChange={(key) => {
+          update("structure", key);
+          update("virial", STRUCTURES[key].virial);
+        }}
+        hint={
+          settings.structure === "collapse"
             ? "A cold, uniform disc of stars falls in on itself, bounces and settles into a cluster (violent relaxation)."
             : settings.structure === "clumps"
               ? "Small star clumps fall together and merge into one bigger system, the way galaxy nuclei and massive clusters are thought to build up."
-              : "A cluster that starts close to equilibrium. Watch it slowly evolve: the core contracts, the heavy stars sink and the halo expands."}
-        </small>
-      </div>
+              : "A cluster that starts close to equilibrium. Watch it slowly evolve: the core contracts, the heavy stars sink and the halo expands."
+        }
+      />
 
       <Slider
         label="Initial virial ratio 2K/|W|"
@@ -623,7 +614,7 @@ function GravitySetup({ settings, update }) {
         format={(v) => (v === 0 ? "none" : `${Math.round(v * 100)}% of circular speed`)}
       />
 
-      <Choice
+      <Select
         label="Star masses"
         options={MASS_FUNCTIONS}
         value={settings.masses}
@@ -704,8 +695,7 @@ function Legend({ mode, nmax, settings }) {
 function Limits({ mode, charts, settings, running }) {
   const pairs = charts?.pairs;
   return (
-    <section className="panel limits">
-      <h2>What this model gets wrong</h2>
+    <div className="limits-list">
       {mode === "classical" ? (
         <ul>
           <li>
@@ -779,7 +769,7 @@ function Limits({ mode, charts, settings, running }) {
           </li>
         </ul>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -788,24 +778,20 @@ const formatMass = (v) => {
   return v >= 100 ? `${me} mₑ (${(v / REAL_MASS_RATIO).toFixed(2)} mₚ)` : `${me} mₑ`;
 };
 
-function Choice({ label, options, value, onChange, hint }) {
+// Dropdown for one-of-many settings (keeps the sidebar compact).
+function Select({ label, options, value, onChange, hint }) {
   return (
-    <div className="field">
+    <label className="field">
       <span>{label}</span>
-      <div className="toggle-group">
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
         {Object.entries(options).map(([key, option]) => (
-          <button
-            key={key}
-            type="button"
-            className={value === key ? "active" : ""}
-            onClick={() => onChange(key)}
-          >
+          <option key={key} value={key}>
             {option.label}
-          </button>
+          </option>
         ))}
-      </div>
+      </select>
       {hint && <small className="hint">{hint}</small>}
-    </div>
+    </label>
   );
 }
 
