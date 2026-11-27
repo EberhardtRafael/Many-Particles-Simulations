@@ -355,7 +355,7 @@ function ProfileChart({ profile, halfMass }) {
       const xMax = Math.log10(maxPc);
       const { ph, sx } = frame(ctx, w, h, {
         xLabel: "radius (pc), log",
-        yLabel: "Σ (M☉/pc²), log",
+        yLabel: profile.volume ? "ρ (M☉/pc³), log" : "Σ (M☉/pc²), log",
         xTicks: [],
         xMin,
         xMax,
@@ -625,8 +625,8 @@ function GravityCharts({ charts }) {
           </figcaption>
           <ProfileChart profile={charts.profile} halfMass={lagrange[1]} />
           <p className="chart-note">
-            Surface density around the centre of mass. A relaxed cluster has a flat, dense core and
-            a halo that falls off as a power law.
+            {charts.profile.volume ? "Density" : "Surface density"} around the centre of mass. A
+            relaxed cluster has a flat, dense core and a halo that falls off as a power law.
           </p>
         </figure>
 

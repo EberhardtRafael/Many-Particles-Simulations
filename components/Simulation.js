@@ -74,6 +74,7 @@ const ATOMIC_DEFAULTS = {
 const MAX_STARS = 10000;
 const GRAVITY_DEFAULTS = {
   numberOfStars: 2000,
+  space: "3d",
   structure: "clumps",
   virial: STRUCTURES.clumps.virial,
   spin: 0.2,
@@ -593,7 +594,7 @@ export default function Simulation() {
                     : "Fill the screen with the simulation"
                 }
               >
-                {maximized ? "⤡" : "⛶"}
+                {maximized ? "⤡" : "⤢"}
               </button>
               {maximized && (
                 <button
@@ -988,6 +989,20 @@ function GravitySetup({ settings, update }) {
       />
 
       <Select
+        label="Space"
+        options={{
+          "3d": { label: "3D (real space)" },
+          "2d": { label: "2D (a flat disc)" },
+        }}
+        value={settings.space}
+        onChange={(v) => update("space", v)}
+        hint={
+          settings.space === "3d"
+            ? "Stars move in three dimensions, as in real clusters. Drag the frame to rotate the camera; shift-drag or two fingers to pan."
+            : "Stars move in a plane: a flat disc with 3D gravity. It relaxes faster and collides more than a real cluster."
+        }
+      />
+      <Select
         label="Starting structure"
         options={STRUCTURES}
         value={settings.structure}
@@ -1164,10 +1179,13 @@ function Limits({ mode, charts, settings, running }) {
             <strong>Softened gravity.</strong> Forces are smoothed inside 0.01 pc, so very tight
             binaries are not followed exactly.
           </li>
-          <li>
-            <strong>A 2D world.</strong> A flat disc of stars with 3D gravity: it relaxes faster and
-            collides more often than a real, round cluster.
-          </li>
+          {settings.space !== "3d" && (
+            <li>
+              <strong>A 2D world.</strong> A flat disc of stars with 3D gravity: it relaxes faster
+              and collides more often than a real, round cluster. Choose 3D in the setup for real
+              space.
+            </li>
+          )}
           <li>
             <strong>Giant stars.</strong> Stars are drawn and collide at ~
             {Math.round((settings.starSize || 0.0005) * STAR_EXAGGERATION).toLocaleString()}× their
@@ -1179,7 +1197,7 @@ function Limits({ mode, charts, settings, running }) {
           </li>
           <li>
             <strong>Few stars.</strong> Real globular clusters have 10⁵–10⁶ stars; here each run has
-            at most 10⁴. No gas, no stellar evolution, no galactic tides.
+            at most 10⁴. No gas and no galactic tides.
           </li>
         </ul>
       ) : (

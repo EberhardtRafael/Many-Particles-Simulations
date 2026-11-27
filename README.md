@@ -40,31 +40,46 @@ energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
 
 ## Gravity (stars)
 
-Newtonian gravity only, no relativity (so no black holes), in physical units
+Newtonian gravity only, no relativity, in physical units
 (1 px = 0.01 pc, masses in M☉, time in Myr). Start from a cold collapse, merging
 clumps (hierarchical build-up of a nucleus) or an equilibrium cluster, with
 equal masses or a Salpeter mass function, and optional rotation. There are no
 walls, so stars can escape. Colliding stars merge: mass and momentum are
 conserved, and the collision energy becomes heat inside the merged star,
-booked exactly so total energy stays checkable. Side charts:
+booked exactly so total energy stays checkable. Stars collide when the discs
+you see touch, unless they are drawn as plain dots (large clusters), where
+their much smaller physical size is used. Side charts:
 
-- the surface density profile (core plus power-law halo);
+- the density profile (core plus power-law halo);
 - Lagrangian radii over time (core collapse, halo expansion);
 - the virial ratio 2K/|W| (settles at 1 after violent relaxation);
 - radial phase space coloured by mass (phase mixing, mass segregation).
 
+**3D or 2D:** stars move in real 3D space by default (round clusters, drawn
+with a perspective camera you rotate by dragging; shift-drag or two fingers
+pan), or in a flat disc.
+
 **Stellar evolution** (textbook scaling laws, optionally sped up relative to
 the dynamics): stars live on the main sequence for t = 10 Gyr · (M/M☉)/(L/L☉),
-swell into red giants, then shed mass and leave a white dwarf (or, above
-8 M☉, a 1.4 M☉ neutron star; no black holes). Mass loss is booked in the
-energy ledger, and the cluster expands as it loses mass. Merger products are
+swell into red giants, then die: below 8 M☉ they shed a planetary nebula and
+leave a white dwarf (small, bright blue); from 8 to 20 M☉ a supernova leaves a
+1.4 M☉ neutron star (small, grey); above 20 M☉ a black hole (a dark point;
+Newtonian, it only pulls and swallows). Mass loss is booked in the energy
+ledger, and the cluster expands as it loses mass. Merger products are
 rejuvenated (blue stragglers). An **HR diagram** shows the main-sequence
 turn-off moving down as the cluster ages, the giants and the white-dwarf
 cooling sequence. Stars are coloured by surface temperature.
 
-Its limits: softened gravity (0.01 pc), a flat 2D disc with 3D gravity, stars
+Its limits: softened gravity (0.01 pc), in 2D mode a flat disc with 3D gravity, stars
 hundreds of times larger than real so collisions can happen at all, toy
 stellar evolution, and at most 10⁴ stars.
+
+## Viewing
+
+Drag the frame to move around (in 3D: to rotate; shift-drag or two fingers
+pan), zoom with the wheel, a pinch or the − / + buttons, and ⌖ recentres on
+the centre of mass. ⤢ fills the screen with the simulation; the charts then
+float over it, nearly transparent.
 
 ## Measurements
 
