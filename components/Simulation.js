@@ -133,6 +133,61 @@ export default function Simulation() {
   const isPhone = useMediaQuery(PHONE_QUERY);
   const [zoom, setZoom] = useState(1);
 
+  // On phones the setup starts closed: a first-time visitor sees the
+  // simulation and the Start button, not a wall of settings.
+  useEffect(() => {
+    if (isPhone) setSetupOpen(false);
+  }, [isPhone]);
+
+  // Dragging the phone setup sheet by its handle. While dragging, the sheet
+  // follows the finger; on release it settles open or closed (whichever is
+  // nearer), and a tap without movement toggles it.
+  const SHEET_PEEK = 30; // px of the closed sheet left visible (the handle)
+  const sheetRef = useRef(null);
+  const sheetDragRef = useRef(null);
+  const [sheetDrag, setSheetDrag] = useState(null);
+  const onSheetPointerDown = (e) => {
+    if (!isPhone) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // pointer already gone
+    }
+    sheetDragRef.current = {
+      y: e.clientY,
+      open: setupOpen,
+      height: sheetRef.current.offsetHeight,
+      moved: false,
+    };
+  };
+  const onSheetPointerMove = (e) => {
+    const d = sheetDragRef.current;
+    if (!d) return;
+    const dy = e.clientY - d.y;
+    if (Math.abs(dy) > 4) d.moved = true;
+    if (d.moved) setSheetDrag(dy);
+  };
+  const onSheetPointerUp = (e) => {
+    const d = sheetDragRef.current;
+    if (!d) return;
+    sheetDragRef.current = null;
+    setSheetDrag(null);
+    if (!d.moved) {
+      setSetupOpen((o) => !o);
+      return;
+    }
+    const closed = d.height - SHEET_PEEK;
+    const position = Math.min(closed, Math.max(0, (d.open ? 0 : closed) + (e.clientY - d.y)));
+    setSetupOpen(position < closed / 2);
+  };
+  let sheetStyle;
+  if (isPhone && sheetDrag !== null && sheetDragRef.current) {
+    const d = sheetDragRef.current;
+    const closed = d.height - SHEET_PEEK;
+    const position = Math.min(closed, Math.max(0, (d.open ? 0 : closed) + sheetDrag));
+    sheetStyle = { transform: `translateY(${position}px)`, transition: "none" };
+  }
+
   const stageRef = useRef(null);
   const workerRef = useRef(null);
 
@@ -517,91 +572,122 @@ export default function Simulation() {
 
       <aside
         id="setup-drawer"
+        ref={sheetRef}
         className={setupOpen ? "drawer left open" : "drawer left"}
         aria-label="Setup"
-        inert={!setupOpen}
+        style={sheetStyle}
       >
-        <p className="mode-summary">{MODES[mode].summary}</p>
+        {/* Phones: the setup is a bottom sheet. This handle peeks above the
+            bottom bar when it's closed; drag it up or down, or tap it. */}
+        <div
+          className="sheet-handle"
+          role="button"
+          tabIndex={isPhone ? 0 : -1}
+          aria-label={setupOpen ? "Close setup" : "Open setup"}
+          aria-expanded={setupOpen}
+          onPointerDown={onSheetPointerDown}
+          onPointerMove={onSheetPointerMove}
+          onPointerUp={onSheetPointerUp}
+          onPointerCancel={onSheetPointerUp}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setSetupOpen((o) => !o);
+            }
+          }}
+        >
+          <span className="grip" />
+          {!setupOpen && <span className="sheet-label">Setup</span>}
+        </div>
 
-        <Section title="Initial conditions" defaultOpen>
-          <fieldset disabled={!isSetup}>
-            {mode === "classical" ? (
-              <ClassicalSetup
-                settings={settings}
-                update={update}
-                updateNested={updateNested}
-                selectedTypes={selectedTypes}
-              />
-            ) : mode === "atomic" ? (
-              <AtomicSetup settings={settings} update={update} />
-            ) : (
-              <GravitySetup settings={settings} update={update} />
-            )}
-            {mode !== "gravity" && (
+        <div className="drawer-content" inert={!setupOpen}>
+          <p className="mode-summary">{MODES[mode].summary}</p>
+
+          <Section title="Initial conditions" defaultOpen>
+            <fieldset disabled={!isSetup}>
+              {mode === "classical" ? (
+                <ClassicalSetup
+                  settings={settings}
+                  update={update}
+                  updateNested={updateNested}
+                  selectedTypes={selectedTypes}
+                />
+              ) : mode === "atomic" ? (
+                <AtomicSetup settings={settings} update={update} />
+              ) : (
+                <GravitySetup settings={settings} update={update} />
+              )}
+              {mode !== "gravity" && (
+                <Select
+                  label="Radiation"
+                  options={RADIATION_LEVELS}
+                  value={settings.radiation}
+                  onChange={(v) => update("radiation", v)}
+                  hint={
+                    mode === "atomic"
+                      ? "Excited atoms emit photons at hydrogen's real rates. Rates grow as 1/c³, so a smaller c shows it within seconds."
+                      : "Accelerated charges radiate (Larmor). Power grows as 1/c³, so a smaller c shows the effect within seconds."
+                  }
+                />
+              )}
               <Select
-                label="Radiation"
-                options={RADIATION_LEVELS}
-                value={settings.radiation}
-                onChange={(v) => update("radiation", v)}
-                hint={
-                  mode === "atomic"
-                    ? "Excited atoms emit photons at hydrogen's real rates. Rates grow as 1/c³, so a smaller c shows it within seconds."
-                    : "Accelerated charges radiate (Larmor). Power grows as 1/c³, so a smaller c shows the effect within seconds."
-                }
+                label="Integration accuracy"
+                options={ACCURACY_LEVELS}
+                value={settings.accuracy}
+                onChange={(v) => update("accuracy", v)}
+                hint="Precise takes smaller time steps: lower energy error, slower."
               />
+            </fieldset>
+            {!isSetup && (
+              <p className="hint">Locked while running. Press ⚙ New setup to change them.</p>
             )}
-            <Select
-              label="Integration accuracy"
-              options={ACCURACY_LEVELS}
-              value={settings.accuracy}
-              onChange={(v) => update("accuracy", v)}
-              hint="Precise takes smaller time steps: lower energy error, slower."
-            />
-          </fieldset>
-          {!isSetup && (
-            <p className="hint">Locked while running. Press ⚙ New setup to change them.</p>
-          )}
-        </Section>
+          </Section>
 
-        <Section title="Playback">
-          <div className="fields">
-            <Slider
-              label="Simulation speed"
-              min={0.25}
-              max={10}
-              step={0.25}
-              value={playback.speed}
-              onChange={(v) => updatePlayback("speed", v)}
-              format={(v) => `${v}×`}
-            />
-            <Slider
-              label="Max frames per second"
-              min={5}
-              max={120}
-              step={5}
-              value={playback.fps}
-              onChange={(v) => updatePlayback("fps", v)}
-            />
-            {mode === "gravity" && (
+          <Section title="Playback">
+            <div className="fields">
               <Slider
-                label="Star drawing size"
-                min={0.5}
+                label="Simulation speed"
+                min={0.25}
                 max={10}
-                step={0.5}
-                value={playback.starScale ?? 1}
-                onChange={(v) => updatePlayback("starScale", v)}
+                step={0.25}
+                value={playback.speed}
+                onChange={(v) => updatePlayback("speed", v)}
                 format={(v) => `${v}×`}
-                hint="Only how big stars are drawn, not their physics. Small clusters are already drawn bigger automatically."
               />
-            )}
-          </div>
-        </Section>
+              <Slider
+                label="Max frames per second"
+                min={5}
+                max={120}
+                step={5}
+                value={playback.fps}
+                onChange={(v) => updatePlayback("fps", v)}
+              />
+              {mode === "gravity" && (
+                <Slider
+                  label="Star drawing size"
+                  min={0.5}
+                  max={10}
+                  step={0.5}
+                  value={playback.starScale ?? 1}
+                  onChange={(v) => updatePlayback("starScale", v)}
+                  format={(v) => `${v}×`}
+                  hint="Only how big stars are drawn, not their physics. Small clusters are already drawn bigger automatically."
+                />
+              )}
+            </div>
+          </Section>
 
-        <Section title="What this model gets wrong">
-          <Limits mode={mode} charts={stats.charts} settings={activeSettings} running={!isSetup} />
-        </Section>
+          <Section title="What this model gets wrong">
+            <Limits
+              mode={mode}
+              charts={stats.charts}
+              settings={activeSettings}
+              running={!isSetup}
+            />
+          </Section>
 
-        {backendNote}
+          {backendNote}
+        </div>
       </aside>
 
       <aside
