@@ -1,8 +1,9 @@
 # Many Particles Simulation
 
-A 2D simulation of colliding particles in three tabs. The first two tell one
-story, why atoms need quantization; the third is pure Newtonian gravity: star
-clusters forming.
+Interactive many-particle simulations in four tabs: star clusters forming
+(the landing tab), a galaxy with dark matter, gas and an active nucleus, and
+two tabs that tell why atoms need quantization (classical charges, then Bohr
+atoms).
 
 ## Classical
 
@@ -74,6 +75,30 @@ Its limits: softened gravity (0.01 pc), in 2D mode a flat disc with 3D gravity, 
 hundreds of times larger than real so collisions can happen at all, toy
 stellar evolution, and at most 10⁴ stars.
 
+## Galaxy
+
+A toy disc galaxy in galaxy units (0.1 kpc, 10⁹ M☉, 1 Myr per frame), where
+each particle is a whole population of stars or a cloud of gas, inside a
+fixed dark matter halo (the NFW profile, 10¹² M☉ like the Milky Way's).
+
+- **Dark matter:** a rotation map colours the galaxy by line-of-sight speed
+  (blue approaching, red receding), as astronomers measure it, and the
+  rotation curve compares the measured speeds with what the visible matter
+  alone could hold. The halo can be switched off mid-run: the disc flies
+  apart. A bar shows how much of the mass is dark.
+- **Gas** (toy SPH, `lib/sph.js`): pressure and shocks, cooling towards 10⁴ K,
+  star formation in cold dense gas, and supernova feedback. Start from a gas
+  disc, or from a hot rotating gas cloud that cools into a disc and forms its
+  own stars. A chart shows the star formation rate.
+- **Active nucleus** (`lib/agn.js`): a central black hole feeds on gas at the
+  Bondi rate, capped at the Eddington limit, shines with 10% of the swallowed
+  mass-energy (with jets drawn when bright), and heats the gas around it,
+  which makes it flicker and slows star formation nearby.
+
+It stays a toy on purpose: at most 10⁴ particles with direct gravity, and
+simple recipes for cooling, star formation and feedback; with gas the energy
+check drifts by a few per cent.
+
 ## Viewing
 
 Drag the frame to move around (in 3D: to rotate; shift-drag or two fingers
@@ -136,6 +161,9 @@ Then open http://localhost:3000.
 - `lib/physics.js`: units, constants, Bohr levels, emission rates
 - `lib/setup.js`: initial conditions (charges, hydrogen, star clusters)
 - `lib/stellar.js`: stellar evolution (lifetimes, giants, white dwarfs, neutron stars)
+- `lib/sph.js`: galaxy gas (SPH, cooling, star formation, supernova feedback)
+- `lib/agn.js`: the galaxy's central black hole (accretion, luminosity, feedback)
+- `lib/view.js`: the camera (2D, or 3D with rotation and perspective)
 
 The original Create React App version and its backups are kept in the
 [first-project](https://github.com/EberhardtRafael/first-project) repository (`backup/*` branches).

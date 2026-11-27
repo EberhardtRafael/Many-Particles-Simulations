@@ -116,6 +116,7 @@ const GALAXY_DEFAULTS = {
   discMass: 5, // 10¹⁰ M☉
   darkMatter: true,
   gas: "disc",
+  blackHole: "massive",
   accuracy: "balanced",
 };
 const DEFAULTS = {
@@ -1119,6 +1120,21 @@ function GalaxySetup({ settings, update }) {
         }
       />
       <Select
+        label="Central black hole"
+        options={{
+          none: { label: "None" },
+          seed: { label: "A seed of 10⁶ M☉" },
+          massive: { label: "Supermassive: 10⁸ M☉" },
+        }}
+        value={settings.blackHole}
+        onChange={(v) => update("blackHole", v)}
+        hint={
+          settings.gas === "none"
+            ? "With no gas it can only pull: black holes grow and shine by swallowing gas."
+            : "It swallows gas that falls near it, shines (an active galactic nucleus, with jets when bright) and heats the gas around it, which can shut down star formation in the centre."
+        }
+      />
+      <Select
         label="Dark matter halo"
         options={{
           yes: { label: "Yes (10¹² M☉, like the Milky Way)" },
@@ -1255,6 +1271,18 @@ function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false }) {
               <span className="dot" style={{ background: "rgb(153,191,255)" }} />
               young stars
             </span>
+            {settings.blackHole && settings.blackHole !== "none" && (
+              <span>
+                <span
+                  className="dot"
+                  style={{
+                    background: "rgb(255,230,191)",
+                    boxShadow: "0 0 6px 2px rgba(255,220,170,0.7)",
+                  }}
+                />
+                black hole (glows when feeding)
+              </span>
+            )}
             {settings.gas && settings.gas !== "none" && (
               <>
                 <span>
@@ -1392,6 +1420,11 @@ function Limits({ mode, charts, settings, running }) {
             supernova feedback follow simple rules (as in real galaxy simulations, but much cruder);
             each gas particle is millions of suns of gas. The energy check drifts by a few per cent
             with gas.
+          </li>
+          <li>
+            <strong>A cartoon black hole.</strong> Its feeding (Bondi rate, capped at the Eddington
+            limit) and its feedback are recipes: the real nucleus is light-years across, far below
+            what these ~10⁷ M☉ particles resolve. Jets are drawn, not simulated.
           </li>
           <li>
             <strong>Approximate curves.</strong> The “visible matter alone” speeds treat the mass as

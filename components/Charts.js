@@ -805,6 +805,31 @@ function GalaxyCharts({ charts }) {
           </figure>
         )}
 
+        {charts.blackHole && charts.history?.length > 1 && (
+          <figure className="chart">
+            <figcaption>
+              <strong>Active nucleus</strong>
+              <span>
+                {formatMass(charts.blackHole.mass)} M☉ ·{" "}
+                {(charts.blackHole.eddington * 100).toFixed(0)}% Eddington
+              </span>
+            </figcaption>
+            <HistoryChart
+              history={charts.history}
+              series={[{ key: "L", color: "#ffd60a" }]}
+              yLabel="luminosity (L☉), log"
+              xLabel="time (Gyr)"
+              log
+            />
+            <p className="chart-note">
+              The black hole shines as it swallows gas: {charts.blackHole.rate.toFixed(2)} M☉/yr
+              now, {formatMass(Math.max(1, charts.blackHole.swallowed))} M☉ so far. At its peak it
+              can outshine all the galaxy's stars (the Milky Way: ~2×10¹⁰ L☉). Its heat pushes gas
+              away, so it flickers and slows star formation around it.
+            </p>
+          </figure>
+        )}
+
         <figure className="chart">
           <figcaption>
             <strong>Mass within {budget.radiusKpc} kpc</strong>
