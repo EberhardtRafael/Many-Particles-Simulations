@@ -115,8 +115,13 @@ frame's walls.
 Two galaxies swing past each other, in the restricted model with which Alar
 and Juri Toomre explained tidal tails and bridges in 1972 (`lib/tidal.js`):
 
-- Each galaxy is one moving Plummer sphere (its dark halo and bulge); the
-  two pull on each other.
+- Each galaxy is one moving body: a compact visible part (5×10¹⁰ M☉, a
+  Plummer sphere) inside an extended NFW dark matter halo (10¹² M☉), so its
+  rotation curve stays flat at ~200 km/s. The pair pull on each other with
+  a symmetric force that weakens as their halos overlap.
+- They fall together from rest 150 kpc apart and meet at ~500 km/s, as
+  bound pairs do; the tab plays at 15 Myr per second so discs turn at a
+  watchable pace.
 - Its disc stars are massless tracers on circular orbits: they feel both
   galaxies but not each other, so tens of thousands cost little (direct
   sums over two bodies, on the CPU).
@@ -124,7 +129,7 @@ and Juri Toomre explained tidal tails and bridges in 1972 (`lib/tidal.js`):
   prograde against retrograde (only the prograde disc is torn), a small
   companion passing (a tail and a bridge, like the Whirlpool), and a
   companion dropped through the centre (an expanding ring, like the
-  Cartwheel). Parabolic orbits with an adjustable closest approach.
+  Cartwheel). Adjustable closest approach.
 - Halo friction (optional): a toy dynamical friction damps the galaxies'
   relative motion while their halos overlap, so they fall back and merge;
   momentum is conserved and the energy removed is booked.

@@ -51,7 +51,7 @@ const MODES = {
     label: "Tidal tails",
     short: "Tails",
     summary:
-      "Two galaxies pass close by. The pull of each one stretches the other's disc: stars on the far side and the near side are pulled differently, and the difference (the tide) flings them into long tails and bridges. Each galaxy is one moving body (its dark halo and bulge); its stars are tracers that feel both galaxies, as in Toomre & Toomre's classic 1972 model.",
+      "Two galaxies pass close by. The pull of each one stretches the other's disc: stars on the far side and the near side are pulled differently, and the difference (the tide) flings them into long tails and bridges. Each galaxy is one moving body (its visible core inside a 10¹² M☉ dark matter halo); its stars are tracers that feel both galaxies, as in Toomre & Toomre's classic 1972 model.",
     intro: {
       title: "How galaxies grow tails",
       text: "Two spiral galaxies swing past each other. Their tides pull long streams of stars out of both discs, then the galaxies fall back together and merge.",
@@ -148,6 +148,10 @@ const DEFAULTS = {
 };
 
 const DEFAULT_PLAYBACK = { fps: 60, speed: 1, starScale: 1, velocityMap: false };
+// Starting playback speed per tab (frames of simulated time per frame shown).
+// Galaxy encounters: 0.25 Myr per frame (15 Myr per second), so discs turn
+// at a watchable pace; elsewhere one frame per frame.
+const MODE_SPEED = { tidal: 0.25 };
 
 // Phones held upright get their own layout: frame on top, charts below it,
 // controls in a bar at the bottom and the setup as a sheet from below.
@@ -494,6 +498,7 @@ export default function Simulation() {
     if (next === mode) return;
     if (!isSetup) reset();
     setMode(next);
+    setPlayback((p) => ({ ...p, speed: MODE_SPEED[next] ?? 1 }));
   };
   const start = () => {
     send({ type: "start", mode, settings, playback });
@@ -906,12 +911,17 @@ export default function Simulation() {
             <div className="fields">
               <Slider
                 label="Simulation speed"
-                min={0.25}
+                min={0.1}
                 max={10}
-                step={0.25}
+                step={0.05}
                 value={playback.speed}
                 onChange={(v) => updatePlayback("speed", v)}
                 format={(v) => `${v}×`}
+                hint={
+                  mode === "galaxy" || mode === "tidal"
+                    ? `About ${Math.round(playback.speed * playback.fps)} million years per second at ${playback.fps} FPS.`
+                    : undefined
+                }
               />
               <Slider
                 label="Max frames per second"
@@ -1573,8 +1583,9 @@ function Limits({ mode, charts, settings, running }) {
             (Toomre &amp; Toomre's “restricted” model).
           </li>
           <li>
-            <strong>Rigid galaxies.</strong> Each galaxy's halo and bulge is one round body that
-            moves but never stretches; real halos are torn by the same tides.
+            <strong>Rigid galaxies.</strong> Each galaxy (visible part and dark halo) is one round
+            body that moves but never stretches; real halos are torn by the same tides, and their
+            overlap is only approximated.
           </li>
           <li>
             <strong>Friction by recipe.</strong> The merger is a toy drag while the halos overlap,
