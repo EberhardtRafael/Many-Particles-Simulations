@@ -88,7 +88,23 @@ const DEFAULTS = {
   gravity: GRAVITY_DEFAULTS,
 };
 
-const DEFAULT_PLAYBACK = { fps: 60, speed: 1 };
+const DEFAULT_PLAYBACK = { fps: 60, speed: 1, starScale: 1 };
+
+// Phones held upright get their own layout: frame on top, charts below it,
+// controls in a bar at the bottom and the setup as a sheet from below.
+const PHONE_QUERY = "(max-width: 700px) and (orientation: portrait)";
+
+function useMediaQuery(query) {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const onChange = () => setMatches(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, [query]);
+  return matches;
+}
 const EMPTY_STATS = { frames: 0, fps: 0, physicsMs: 0, energyError: null, charts: null };
 
 // Fill missing keys from the defaults (e.g. state kept by hot reload).
@@ -114,6 +130,7 @@ export default function Simulation() {
   // Drawers: setup (left) and charts (right) slide over the canvas.
   const [setupOpen, setSetupOpen] = useState(true);
   const [chartsOpen, setChartsOpen] = useState(false);
+  const isPhone = useMediaQuery(PHONE_QUERY);
 
   const stageRef = useRef(null);
   const workerRef = useRef(null);
@@ -441,6 +458,18 @@ export default function Simulation() {
               value={playback.fps}
               onChange={(v) => updatePlayback("fps", v)}
             />
+            {mode === "gravity" && (
+              <Slider
+                label="Star drawing size"
+                min={0.5}
+                max={10}
+                step={0.5}
+                value={playback.starScale ?? 1}
+                onChange={(v) => updatePlayback("starScale", v)}
+                format={(v) => `${v}×`}
+                hint="Only how big stars are drawn, not their physics. Small clusters are already drawn bigger automatically."
+              />
+            )}
           </div>
         </Section>
 
@@ -453,12 +482,49 @@ export default function Simulation() {
 
       <aside
         id="charts-drawer"
-        className={chartsOpen ? "drawer right open" : "drawer right"}
+        className={isPhone ? "charts-inline" : chartsOpen ? "drawer right open" : "drawer right"}
         aria-label="Charts"
-        inert={!chartsOpen}
+        inert={!isPhone && !chartsOpen}
       >
         <Charts mode={mode} charts={stats.charts} radiationOn={radiationOn} running={!isSetup} />
       </aside>
+
+      <nav className="bottombar" aria-label="Simulation controls">
+        <button
+          type="button"
+          className={setupOpen ? "bar-btn active" : "bar-btn"}
+          aria-expanded={setupOpen}
+          aria-controls="setup-drawer"
+          onClick={() => setSetupOpen((o) => !o)}
+        >
+          <span aria-hidden="true">⚙</span>Setup
+        </button>
+        {isSetup ? (
+          <button className="bar-btn primary wide" onClick={start} disabled={!canStart}>
+            <span aria-hidden="true">▶</span>Start
+          </button>
+        ) : (
+          <>
+            <button className="bar-btn primary" onClick={togglePause}>
+              <span aria-hidden="true">{phase === "running" ? "⏸" : "▶"}</span>
+              {phase === "running" ? "Pause" : "Resume"}
+            </button>
+            <button
+              className="bar-btn"
+              onClick={() => send({ type: "step" })}
+              disabled={phase === "running"}
+            >
+              <span aria-hidden="true">⏭</span>Step
+            </button>
+            <button className="bar-btn" onClick={restart}>
+              <span aria-hidden="true">↺</span>Restart
+            </button>
+            <button className="bar-btn" onClick={reset}>
+              <span aria-hidden="true">✎</span>New
+            </button>
+          </>
+        )}
+      </nav>
     </div>
   );
 }
@@ -880,7 +946,7 @@ function NumberField({ label, value, max, onChange }) {
   );
 }
 
-function Slider({ label, min, max, step = 1, value, onChange, format = (v) => v }) {
+function Slider({ label, min, max, step = 1, value, onChange, format = (v) => v, hint }) {
   return (
     <label className="field">
       <span>
@@ -894,6 +960,7 @@ function Slider({ label, min, max, step = 1, value, onChange, format = (v) => v 
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value))}
       />
+      {hint && <small className="hint">{hint}</small>}
     </label>
   );
 }
