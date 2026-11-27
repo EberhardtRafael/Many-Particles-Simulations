@@ -53,9 +53,18 @@ booked exactly so total energy stays checkable. Side charts:
 - the virial ratio 2K/|W| (settles at 1 after violent relaxation);
 - radial phase space coloured by mass (phase mixing, mass segregation).
 
+**Stellar evolution** (textbook scaling laws, optionally sped up relative to
+the dynamics): stars live on the main sequence for t = 10 Gyr · (M/M☉)/(L/L☉),
+swell into red giants, then shed mass and leave a white dwarf (or, above
+8 M☉, a 1.4 M☉ neutron star; no black holes). Mass loss is booked in the
+energy ledger, and the cluster expands as it loses mass. Merger products are
+rejuvenated (blue stragglers). An **HR diagram** shows the main-sequence
+turn-off moving down as the cluster ages, the giants and the white-dwarf
+cooling sequence. Stars are coloured by surface temperature.
+
 Its limits: softened gravity (0.01 pc), a flat 2D disc with 3D gravity, stars
-hundreds of times larger than real so collisions can happen at all, and at most
-10⁴ stars.
+hundreds of times larger than real so collisions can happen at all, toy
+stellar evolution, and at most 10⁴ stars.
 
 ## Measurements
 
@@ -111,5 +120,6 @@ Then open http://localhost:3000.
 - `lib/diagnostics.js`: temperatures, histograms, phase space, bound pairs
 - `lib/physics.js`: units, constants, Bohr levels, emission rates
 - `lib/setup.js`: initial conditions (charges, hydrogen, star clusters)
+- `lib/stellar.js`: stellar evolution (lifetimes, giants, white dwarfs, neutron stars)
 
 The original Create React App version is kept on the `backup/original-cra` branch.

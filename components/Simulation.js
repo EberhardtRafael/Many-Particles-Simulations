@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Charts, { formatTemperature } from "./Charts";
-import { starColor } from "../lib/diagnostics";
+import { temperatureColor } from "../lib/diagnostics";
+import { EVOLUTION_LEVELS } from "../lib/stellar";
 import {
   ACCURACY_LEVELS,
   CLASSICAL_TYPES,
@@ -75,6 +76,7 @@ const GRAVITY_DEFAULTS = {
   spin: 0.2,
   masses: "salpeter",
   starSize: 0.0005, // px for a 1 M☉ star
+  evolution: "x1000",
   accuracy: "balanced",
 };
 const DEFAULTS = {
@@ -619,7 +621,14 @@ function GravitySetup({ settings, update }) {
         options={MASS_FUNCTIONS}
         value={settings.masses}
         onChange={(v) => update("masses", v)}
-        hint="Salpeter: mostly light stars and a few heavy ones, as in real clusters. Needed to see mass segregation."
+        hint="Salpeter: mostly light stars and a few heavy ones, as in real clusters. Needed for mass segregation and an interesting HR diagram."
+      />
+      <Select
+        label="Stellar evolution"
+        options={EVOLUTION_LEVELS}
+        value={settings.evolution}
+        onChange={(v) => update("evolution", v)}
+        hint="Stars age, become giants and die as white dwarfs or neutron stars. Real lifetimes are millions to billions of years, so evolution can run faster than the dynamics."
       />
 
       <LogSlider
@@ -639,20 +648,20 @@ function GravitySetup({ settings, update }) {
 
 function Legend({ mode, nmax, settings }) {
   if (mode === "gravity") {
-    const toCss = (m) =>
-      `rgb(${starColor(m)
+    const toCss = (T) =>
+      `rgb(${temperatureColor(T)
         .map((c) => Math.round(c * 255))
         .join(",")})`;
     return (
       <div className="legend" aria-label="Legend">
-        <span>star colour by mass:</span>
-        {[0.3, 1, 3, 10].map((m) => (
-          <span key={m}>
-            <span className="dot" style={{ background: toCss(m) }} />
-            {m} M☉
+        <span>surface temperature:</span>
+        {[3500, 5800, 10000, 25000].map((T) => (
+          <span key={T}>
+            <span className="dot" style={{ background: toCss(T) }} />
+            {T.toLocaleString()} K{T === 5800 ? " (Sun)" : ""}
           </span>
         ))}
-        <span className="hint">(drawn larger than their collision size · view: 8 × 6 pc)</span>
+        <span className="hint">giants drawn bigger · view 8 × 6 pc</span>
       </div>
     );
   }
@@ -740,6 +749,10 @@ function Limits({ mode, charts, settings, running }) {
             <strong>Giant stars.</strong> Stars are drawn and collide at ~
             {Math.round((settings.starSize || 0.0005) * STAR_EXAGGERATION).toLocaleString()}× their
             real size; real stellar collisions are too rare to see.
+          </li>
+          <li>
+            <strong>Toy stellar evolution.</strong> Textbook scaling laws (lifetime, giant phase,
+            white dwarf or neutron star), sped up relative to the dynamics.
           </li>
           <li>
             <strong>Few stars.</strong> Real globular clusters have 10⁵–10⁶ stars; here each run has

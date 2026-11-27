@@ -4,7 +4,8 @@
 // (lib/diagnostics.js) a few times per second.
 
 import { useEffect, useRef, useState } from "react";
-import { SPECIES, starColor } from "../lib/diagnostics";
+import { SPECIES, temperatureColor } from "../lib/diagnostics";
+import { STAGE_LABELS, msLuminosity, msRadius, temperatureOf, turnoffMass } from "../lib/stellar";
 import {
   KELVIN_PER_EV,
   LEVEL_COLORS,
@@ -497,9 +498,9 @@ function RadialPhaseChart({ phase }) {
       ctx.globalAlpha = 0.75;
       for (let i = 0; i < r.length; i++) {
         if (r[i] > rMax) continue;
-        const c = starColor(m[i]);
+        const c = phase.t[i] > 0 ? temperatureColor(phase.t[i]) : [0.75, 0.55, 1];
         ctx.fillStyle = `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
-        const size = m[i] > 3 ? 3 : 2;
+        const size = m[i] > 3 ? 3.5 : m[i] > 1 ? 2.5 : 2;
         ctx.fillRect(sx(r[i]) - size / 2, sy(v[i]) - size / 2, size, size);
       }
       ctx.globalAlpha = 1;
@@ -508,6 +509,69 @@ function RadialPhaseChart({ phase }) {
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
+
+// Zero-age main sequence, for reference on the HR diagram.
+const ZAMS = Array.from({ length: 40 }, (_, k) => {
+  const m = 0.15 * (25 / 0.15) ** (k / 39);
+  const L = msLuminosity(m);
+  return [Math.log10(temperatureOf(L, msRadius(m))), Math.log10(L)];
+});
+const HR_T = [4.65, 3.35]; // log T, hot on the left (astronomers' convention)
+const HR_L = [-4.5, 6];
+
+function HRChart({ hr }) {
+  const ref = useCanvas(
+    (ctx, w, h) => {
+      const { ph, sx } = frame(ctx, w, h, {
+        xLabel: "surface temperature (K) ← hotter",
+        yLabel: "luminosity (L☉), log",
+        xTicks: [],
+        xMin: HR_T[0],
+        xMax: HR_T[1],
+      });
+      const sy = (l) => PAD.top + ph * (1 - (l - HR_L[0]) / (HR_L[1] - HR_L[0]));
+      ctx.fillStyle = AXIS;
+      ctx.textAlign = "center";
+      for (const T of [30000, 10000, 5000, 3000]) {
+        const label = T >= 10000 ? `${T / 1000}k` : T.toLocaleString();
+        ctx.fillText(label, sx(Math.log10(T)), PAD.top + ph + 12);
+      }
+      ctx.textAlign = "right";
+      for (const e of [-4, -2, 0, 2, 4, 6]) {
+        ctx.fillText(e === 0 ? "1" : `10${superscript(e)}`, PAD.left - 3, sy(e) + 4);
+      }
+      // Main-sequence reference band.
+      ctx.strokeStyle = "#333";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ZAMS.forEach(([t, l], k) => (k ? ctx.lineTo(sx(t), sy(l)) : ctx.moveTo(sx(t), sy(l))));
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#777";
+      ctx.textAlign = "left";
+      ctx.fillText("main sequence", sx(4.25), sy(0.6));
+      ctx.fillText("giants", sx(3.72), sy(3.6));
+      ctx.fillText("white dwarfs", sx(4.5), sy(-3.4));
+      // Stars.
+      const { logT, logL, stage } = hr;
+      for (let i = 0; i < logT.length; i++) {
+        const c = temperatureColor(10 ** logT[i]);
+        ctx.fillStyle = `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
+        const size = stage[i] === 1 ? 3 : 2;
+        const l = Math.min(HR_L[1], Math.max(HR_L[0], logL[i]));
+        ctx.fillRect(sx(logT[i]) - size / 2, sy(l) - size / 2, size, size);
+      }
+    },
+    [hr],
+  );
+  return <canvas ref={ref} className="chart-canvas tall" />;
+}
+
+const formatAge = (myr) =>
+  myr >= 1000
+    ? `${(myr / 1000).toFixed(myr >= 1e4 ? 0 : 1)} Gyr`
+    : `${myr.toFixed(myr < 10 ? 1 : 0)} Myr`;
 
 function GravityCharts({ charts }) {
   if (!charts) {
@@ -530,6 +594,29 @@ function GravityCharts({ charts }) {
         <div className="chart-header">
           <h2>Cluster structure</h2>
         </div>
+
+        {charts.hr && (
+          <figure className="chart">
+            <figcaption>
+              <strong>HR diagram</strong>
+              <span>
+                age {formatAge(charts.stellarAge)}
+                {charts.stellarAge > 0 &&
+                  ` · turn-off ${turnoffMass(charts.stellarAge).toFixed(2)} M☉`}
+              </span>
+            </figcaption>
+            <HRChart hr={charts.hr} />
+            <p className="chart-note">
+              {charts.stageCounts
+                .map((c, k) => `${c.toLocaleString()} ${STAGE_LABELS[k]}`)
+                .join(" · ")}
+              . All stars are born together, so the heaviest leave the main sequence first: the
+              turn-off creeps down as the cluster ages (that is how real cluster ages are measured).
+              Stars above it are merger products (blue stragglers).
+              {charts.stellarAge > 13800 && " This is already older than the universe (13.8 Gyr)."}
+            </p>
+          </figure>
+        )}
 
         <figure className="chart">
           <figcaption>
@@ -587,9 +674,9 @@ function GravityCharts({ charts }) {
           </figcaption>
           <RadialPhaseChart phase={charts.phase} />
           <p className="chart-note">
-            Each dot is a star, coloured by mass. During a collapse it winds into spirals (phase
-            mixing). Heavy stars gathering near r = 0 is mass segregation: core stars weigh more on
-            average.
+            Each dot is a star (heavy ones drawn bigger). During a collapse it winds into spirals
+            (phase mixing). Heavy stars gathering near r = 0 is mass segregation: core stars weigh
+            more on average.
           </p>
         </figure>
       </section>
