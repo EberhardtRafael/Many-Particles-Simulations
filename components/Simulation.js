@@ -131,6 +131,7 @@ export default function Simulation() {
   const [setupOpen, setSetupOpen] = useState(true);
   const [chartsOpen, setChartsOpen] = useState(false);
   const isPhone = useMediaQuery(PHONE_QUERY);
+  const [zoom, setZoom] = useState(1);
 
   const stageRef = useRef(null);
   const workerRef = useRef(null);
@@ -165,36 +166,88 @@ export default function Simulation() {
       } else if (data.type === "started") {
         setBackend((b) => ({ ...b, gpuInUse: data.gpu }));
         setRunInfo((r) => ({ ...r, nmax: data.nmax }));
+      } else if (data.type === "view") {
+        setZoom(data.zoom);
       } else if (data.type === "stats") {
         setStats(data);
       }
     };
     worker.onerror = (event) => setError(`Simulation error: ${event.message}`);
 
-    // Drag (mouse, pen or finger) to move the view; double-click recentres.
-    // Deltas are sent in world pixels; the view itself lives in the worker.
-    let drag = null;
+    // View gestures. One pointer drags (pans) the view; two fingers pinch
+    // to zoom around their midpoint (and pan with it); the mouse wheel zooms
+    // around the cursor; double-click recentres. Positions are sent in world
+    // pixels at zoom 1; the view itself lives in the worker.
+    const toWorld = (e) => {
+      const r = canvas.getBoundingClientRect();
+      const k = WORLD_WIDTH / r.width;
+      return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k };
+    };
+    const pointers = new Map();
+    let pinch = null;
+    const pinchState = () => {
+      const [a, b] = [...pointers.values()];
+      return {
+        mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        dist: Math.hypot(a.x - b.x, a.y - b.y),
+      };
+    };
     canvas.addEventListener("pointerdown", (e) => {
-      drag = { x: e.clientX, y: e.clientY };
-      canvas.setPointerCapture(e.pointerId);
+      try {
+        canvas.setPointerCapture(e.pointerId);
+      } catch {
+        // pointer already gone
+      }
+      pointers.set(e.pointerId, toWorld(e));
       canvas.classList.add("dragging");
+      if (pointers.size === 2) pinch = pinchState();
     });
     canvas.addEventListener("pointermove", (e) => {
-      if (!drag) return;
-      const k = WORLD_WIDTH / canvas.clientWidth;
-      worker.postMessage({
-        type: "pan",
-        dx: -(e.clientX - drag.x) * k,
-        dy: -(e.clientY - drag.y) * k,
-      });
-      drag = { x: e.clientX, y: e.clientY };
+      const last = pointers.get(e.pointerId);
+      if (!last) return;
+      const p = toWorld(e);
+      pointers.set(e.pointerId, p);
+      if (pointers.size >= 2 && pinch) {
+        const now = pinchState();
+        if (pinch.dist > 0 && now.dist > 0) {
+          worker.postMessage({
+            type: "zoom",
+            factor: now.dist / pinch.dist,
+            sx: now.mid.x,
+            sy: now.mid.y,
+          });
+        }
+        worker.postMessage({
+          type: "pan",
+          dx: pinch.mid.x - now.mid.x,
+          dy: pinch.mid.y - now.mid.y,
+        });
+        pinch = now;
+      } else if (pointers.size === 1) {
+        worker.postMessage({ type: "pan", dx: last.x - p.x, dy: last.y - p.y });
+      }
     });
-    const endDrag = () => {
-      drag = null;
-      canvas.classList.remove("dragging");
+    const endPointer = (e) => {
+      pointers.delete(e.pointerId);
+      pinch = pointers.size === 2 ? pinchState() : null;
+      if (!pointers.size) canvas.classList.remove("dragging");
     };
-    canvas.addEventListener("pointerup", endDrag);
-    canvas.addEventListener("pointercancel", endDrag);
+    canvas.addEventListener("pointerup", endPointer);
+    canvas.addEventListener("pointercancel", endPointer);
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        e.preventDefault();
+        const p = toWorld(e);
+        worker.postMessage({
+          type: "zoom",
+          factor: Math.exp(-e.deltaY * 0.0015),
+          sx: p.x,
+          sy: p.y,
+        });
+      },
+      { passive: false },
+    );
     canvas.addEventListener("dblclick", () => worker.postMessage({ type: "center" }));
 
     const offscreen = canvas.transferControlToOffscreen();
@@ -391,18 +444,45 @@ export default function Simulation() {
           {/* The canvas is inserted here imperatively (see the effect above). */}
           <div ref={stageRef} />
           {!isSetup && (
-            <button
-              type="button"
-              className="recenter"
-              onClick={() => send({ type: "center" })}
-              title={
-                mode === "gravity"
-                  ? "Centre the view on the cluster's centre of mass (or double-click the frame). Drag the frame to look around."
-                  : "Back to the box (or double-click the frame). Drag the frame to look around."
-              }
-            >
-              ⌖ Center
-            </button>
+            <div className="view-controls" role="group" aria-label="View">
+              <button
+                type="button"
+                aria-label="Zoom out"
+                onClick={() =>
+                  send({ type: "zoom", factor: 1 / 1.5, sx: WORLD_WIDTH / 2, sy: WORLD_HEIGHT / 2 })
+                }
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className="zoom-level"
+                title="Zoom level: click to go back to 1× (also: mouse wheel, or pinch on touchscreens)"
+                onClick={() => send({ type: "resetZoom" })}
+              >
+                {zoom < 10 ? zoom.toFixed(1) : Math.round(zoom)}×
+              </button>
+              <button
+                type="button"
+                aria-label="Zoom in"
+                onClick={() =>
+                  send({ type: "zoom", factor: 1.5, sx: WORLD_WIDTH / 2, sy: WORLD_HEIGHT / 2 })
+                }
+              >
+                +
+              </button>
+              <button
+                type="button"
+                onClick={() => send({ type: "center" })}
+                title={
+                  mode === "gravity"
+                    ? "Centre the view on the cluster's centre of mass (or double-click the frame). Drag the frame to look around."
+                    : "Centre the view on the box (or double-click the frame). Drag the frame to look around."
+                }
+              >
+                ⌖<span className="label"> Center</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -410,6 +490,7 @@ export default function Simulation() {
 
         <Legend
           mode={mode}
+          zoom={zoom}
           nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)}
           settings={activeSettings}
         />
@@ -812,7 +893,9 @@ function GravitySetup({ settings, update }) {
   );
 }
 
-function Legend({ mode, nmax, settings }) {
+const formatPc = (v) => (v >= 10 ? Math.round(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2));
+
+function Legend({ mode, nmax, settings, zoom = 1 }) {
   if (mode === "gravity") {
     const toCss = (T) =>
       `rgb(${temperatureColor(T)
@@ -827,7 +910,9 @@ function Legend({ mode, nmax, settings }) {
             {T.toLocaleString()} K{T === 5800 ? " (Sun)" : ""}
           </span>
         ))}
-        <span className="hint">giants drawn bigger · view 8 × 6 pc</span>
+        <span className="hint">
+          giants drawn bigger · view {formatPc(8 / zoom)} × {formatPc(6 / zoom)} pc
+        </span>
       </div>
     );
   }

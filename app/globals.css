@@ -156,7 +156,8 @@ button.link:disabled {
   }
 
   .tab .long,
-  .drawer-toggle .label {
+  .drawer-toggle .label,
+  .view-controls .label {
     display: none;
   }
 
@@ -720,13 +721,30 @@ fieldset:disabled {
   cursor: grabbing;
 }
 
-.recenter {
+.view-controls {
   position: absolute;
   top: 8px;
   right: 8px;
-  padding: 4px 10px;
-  font-size: 0.85rem;
-  background: rgba(30, 30, 30, 0.8);
-  border-color: #555;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: rgba(24, 24, 24, 0.8);
+  border: 1px solid #444;
+  border-radius: 8px;
   backdrop-filter: blur(4px);
+}
+
+.view-controls button {
+  min-width: 30px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.view-controls .zoom-level {
+  min-width: 48px;
+  color: #bbb;
 }
