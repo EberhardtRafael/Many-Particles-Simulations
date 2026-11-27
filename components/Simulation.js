@@ -671,7 +671,7 @@ export default function Simulation() {
                   value={playback.starScale ?? 1}
                   onChange={(v) => updatePlayback("starScale", v)}
                   format={(v) => `${v}×`}
-                  hint="Only how big stars are drawn, not their physics. Small clusters are already drawn bigger automatically."
+                  hint="Stars collide (and merge) when the discs you see touch, so bigger stars merge more often. Small clusters are drawn bigger automatically."
                 />
               )}
             </div>
@@ -996,8 +996,20 @@ function Legend({ mode, nmax, settings, zoom = 1 }) {
             {T.toLocaleString()} K{T === 5800 ? " (Sun)" : ""}
           </span>
         ))}
+        <span>
+          <span className="dot" style={{ background: "rgb(140,191,255)" }} />
+          white dwarf
+        </span>
+        <span>
+          <span className="dot" style={{ background: "rgb(158,158,168)" }} />
+          neutron star
+        </span>
+        <span>
+          <span className="dot ring" />
+          black hole
+        </span>
         <span className="hint">
-          giants drawn bigger · view {formatPc(8 / zoom)} × {formatPc(6 / zoom)} pc
+          view {formatPc(8 / zoom)} × {formatPc(6 / zoom)} pc
         </span>
       </div>
     );
@@ -1071,8 +1083,8 @@ function Limits({ mode, charts, settings, running }) {
       ) : mode === "gravity" ? (
         <ul>
           <li>
-            <strong>No relativity, so no black holes.</strong> Mergers make ever bigger stars;
-            nothing collapses further.
+            <strong>No relativity.</strong> Black holes are Newtonian point masses: they pull, and
+            swallow what hits them, but have no horizon physics or light bending.
           </li>
           <li>
             <strong>Softened gravity.</strong> Forces are smoothed inside 0.01 pc, so very tight

@@ -777,3 +777,8 @@ fieldset:disabled {
   min-width: 48px;
   color: #bbb;
 }
+
+.dot.ring {
+  background: #000;
+  border-color: #6b6b72;
+}

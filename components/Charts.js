@@ -498,7 +498,7 @@ function RadialPhaseChart({ phase }) {
       ctx.globalAlpha = 0.75;
       for (let i = 0; i < r.length; i++) {
         if (r[i] > rMax) continue;
-        const c = phase.t[i] > 0 ? temperatureColor(phase.t[i]) : [0.75, 0.55, 1];
+        const c = phase.t[i] > 0 ? temperatureColor(phase.t[i]) : [0.6, 0.6, 0.65];
         ctx.fillStyle = `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
         const size = m[i] > 3 ? 3.5 : m[i] > 1 ? 2.5 : 2;
         ctx.fillRect(sx(r[i]) - size / 2, sy(v[i]) - size / 2, size, size);
