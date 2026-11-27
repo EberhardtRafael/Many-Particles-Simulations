@@ -1,4 +1,4 @@
-# Molecule Collisions
+# Many Particles Simulation
 
 A 2D simulation of colliding particles in three tabs. The first two tell one
 story, why atoms need quantization; the third is pure Newtonian gravity: star
