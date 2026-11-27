@@ -1012,3 +1012,53 @@ fieldset:disabled {
 .view-controls button.active {
   background: #2d4f7c;
 }
+
+/* Fullscreen: controls, view buttons and stats fade out until called back
+   (a tap on the screen, or moving the mouse). */
+.app.maximized .stage .controls,
+.app.maximized .view-controls,
+.app.maximized .stats {
+  transition: opacity 0.3s ease;
+}
+
+.app.maximized.chrome-hidden .stage .controls,
+.app.maximized.chrome-hidden .view-controls,
+.app.maximized.chrome-hidden .stats {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  /* Phone fullscreen: compact controls, and charts as a wide drawer. */
+  .app.maximized .stage .controls {
+    left: 8px;
+    right: 8px;
+    top: 8px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .app.maximized .stage .controls button {
+    padding: 4px 8px;
+    font-size: 0.85rem;
+  }
+
+  .app.maximized .view-controls {
+    top: auto;
+    bottom: 12px;
+  }
+
+  /* Too cramped for the stats line: fullscreen on a phone stays clean. */
+  .app.maximized .stats {
+    display: none;
+  }
+
+  /* Between the controls (top) and the view buttons and stats (bottom). */
+  .app.maximized .drawer.right {
+    top: 52px;
+    bottom: 60px;
+    width: 86vw;
+    border-radius: 10px 0 0 10px;
+    background: rgba(0, 0, 0, 0.72);
+  }
+}

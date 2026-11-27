@@ -173,12 +173,29 @@ export default function Simulation() {
   // Maximized: the canvas fills the whole screen (browser fullscreen when
   // allowed), with the charts floating over it, nearly transparent.
   const [maximized, setMaximized] = useState(false);
+  // In fullscreen the controls, view buttons and stats hide themselves after
+  // a few seconds; a tap on the screen (or moving the mouse) brings them back.
+  const [chromeVisible, setChromeVisible] = useState(true);
+  const chromeTimer = useRef(null);
+  const showChrome = () => {
+    setChromeVisible(true);
+    clearTimeout(chromeTimer.current);
+    chromeTimer.current = setTimeout(() => setChromeVisible(false), 3500);
+  };
+  const tapRef = useRef(() => {});
+  tapRef.current = () => {
+    if (maximized) showChrome();
+  };
+  useEffect(() => () => clearTimeout(chromeTimer.current), []);
+
   const toggleMaximized = () => {
     const next = !maximized;
     setMaximized(next);
     if (next) {
-      setChartsOpen(true);
+      // Phones: charts start hidden (a drawer from the side when called).
+      setChartsOpen(!window.matchMedia(PHONE_QUERY).matches);
       setSetupOpen(false);
+      showChrome();
       document.documentElement.requestFullscreen?.().catch(() => {});
     } else if (document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {});
@@ -337,6 +354,7 @@ export default function Simulation() {
         // pointer already gone
       }
       pointers.set(e.pointerId, toWorld(e));
+      tap = { x: e.clientX, y: e.clientY, t: performance.now() };
       panOnly = e.shiftKey || e.button === 1 || e.button === 2;
       canvas.classList.add("dragging");
       if (pointers.size === 2) pinch = pinchState();
@@ -367,7 +385,19 @@ export default function Simulation() {
         worker.postMessage({ type: "pan", dx: last.x - p.x, dy: last.y - p.y, rotate: !panOnly });
       }
     });
+    // A short touch or click without dragging is a tap (shows the controls
+    // in fullscreen).
+    let tap = null;
     const endPointer = (e) => {
+      if (
+        tap &&
+        pointers.size === 1 &&
+        Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 &&
+        performance.now() - tap.t < 350
+      ) {
+        tapRef.current();
+      }
+      tap = null;
       pointers.delete(e.pointerId);
       pinch = pointers.size === 2 ? pinchState() : null;
       if (!pointers.size) canvas.classList.remove("dragging");
@@ -538,7 +568,12 @@ export default function Simulation() {
   );
 
   return (
-    <div className={maximized ? "app maximized" : "app"}>
+    <div
+      className={
+        maximized ? (chromeVisible ? "app maximized" : "app maximized chrome-hidden") : "app"
+      }
+      onMouseMove={maximized ? showChrome : undefined}
+    >
       <header className="topbar">
         <div className="tabs" role="tablist" aria-label="Model">
           {Object.entries(MODES).map(([key, m]) => (
