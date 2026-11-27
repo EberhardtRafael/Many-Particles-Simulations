@@ -1,49 +1,90 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Charts, { formatTemperature } from "./Charts";
 import {
   ACCURACY_LEVELS,
-  CHARGE_TYPES,
+  CLASSICAL_TYPES,
   ELECTRIC_TO_GRAVITY,
+  ELECTRON_COLOR,
+  LEVEL_COLORS,
+  PROTON_COLOR,
+  RADIATION_LEVELS,
+  REAL_MASS_RATIO,
   WORLD_HEIGHT,
   WORLD_WIDTH,
-  activeTypes,
-} from "../lib/particles";
+} from "../lib/physics";
+import { classicalTypes, maxLevelFor } from "../lib/setup";
+
+const MODES = {
+  classical: {
+    label: "Classical",
+    summary:
+      "Point charges with Coulomb forces and nothing else. Watch electrons and protons bind into “atoms” of any size and energy, and, with radiation on, spiral in. This is why quantization is needed.",
+  },
+  atomic: {
+    label: "Semi-classical (Bohr)",
+    summary:
+      "Hydrogen with Bohr's rule L = nħ: atoms have real sizes and energy levels, collisions excite and ionize them, and they glow at sharp spectral lines. It has its own limits, listed under “What this model gets wrong”.",
+  },
+};
 
 const MAX_PARTICLES = 10000;
+const MAX_NUCLEI = 4000;
+const MASS_RATIOS = [
+  { value: REAL_MASS_RATIO, label: "Real (1836)" },
+  { value: 400, label: "400" },
+  { value: 100, label: "100" },
+];
 
-const DEFAULT_SETTINGS = {
-  numberOfParticles: 1000,
+const CLASSICAL_DEFAULTS = {
+  numberOfParticles: 600,
   useCharge: true,
   chargeTypes: { positive: true, negative: true, neutral: false },
-  masses: { positive: 100, negative: 20, neutral: 100 },
+  masses: { positive: REAL_MASS_RATIO, negative: 1, neutral: 1838.68 }, // electron masses
+  // Not 1 px: with ε = 2·a0 the classical floor ke/ε would land exactly on
+  // Bohr's 13.6 eV by coincidence of units.
   particleRadius: 2,
-  initialSpeed: 0,
+  temperature: 1, // eV
   forceStrength: 1,
-  restitution: 1,
   accuracy: "balanced",
+  radiation: "off",
+};
+
+const ATOMIC_DEFAULTS = {
+  numberOfNuclei: 600,
+  start: "plasma",
+  massRatio: 100,
+  temperature: 1, // eV
+  accuracy: "balanced",
+  radiation: "c30",
 };
 
 const DEFAULT_PLAYBACK = { fps: 60, speed: 1 };
+const EMPTY_STATS = { frames: 0, fps: 0, physicsMs: 0, energyError: null, charts: null };
 
-const EMPTY_STATS = { frames: 0, fps: 0, physicsMs: 0, energyError: null };
+// Fill missing keys from the defaults (e.g. state kept by hot reload).
+const withDefaults = (defaults, stored) => {
+  const merged = { ...defaults, ...stored };
+  for (const key of ["chargeTypes", "masses"]) {
+    if (defaults[key]) merged[key] = { ...defaults[key], ...stored[key] };
+  }
+  return merged;
+};
 
 export default function Simulation() {
-  const [storedSettings, setSettings] = useState(DEFAULT_SETTINGS);
-  // Fill in any missing keys from the defaults (e.g. state kept by hot reload
-  // from before a new setting existed).
-  const settings = {
-    ...DEFAULT_SETTINGS,
-    ...storedSettings,
-    chargeTypes: { ...DEFAULT_SETTINGS.chargeTypes, ...storedSettings.chargeTypes },
-    masses: { ...DEFAULT_SETTINGS.masses, ...storedSettings.masses },
-  };
+  const [mode, setMode] = useState("classical");
+  const [stored, setStored] = useState({ classical: CLASSICAL_DEFAULTS, atomic: ATOMIC_DEFAULTS });
+  const settings = withDefaults(
+    mode === "atomic" ? ATOMIC_DEFAULTS : CLASSICAL_DEFAULTS,
+    stored[mode] || {}
+  );
   const [playback, setPlayback] = useState(DEFAULT_PLAYBACK);
   // "setup" -> "running" <-> "paused"
   const [phase, setPhase] = useState("setup");
-  const [counts, setCounts] = useState({});
   const [stats, setStats] = useState(EMPTY_STATS);
   const [backend, setBackend] = useState(null);
+  const [runInfo, setRunInfo] = useState(null); // settings of the current run
   const [error, setError] = useState(null);
 
   const stageRef = useRef(null);
@@ -58,6 +99,8 @@ export default function Simulation() {
     canvas.width = WORLD_WIDTH * dpr;
     canvas.height = WORLD_HEIGHT * dpr;
     canvas.className = "sim-canvas";
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", "Particle simulation");
     stageRef.current.appendChild(canvas);
 
     if (typeof canvas.transferControlToOffscreen !== "function") {
@@ -73,8 +116,8 @@ export default function Simulation() {
       if (data.type === "ready") {
         setBackend((b) => ({ ...b, renderer: data.renderer, gpuForces: data.gpuForces }));
       } else if (data.type === "started") {
-        setCounts(data.counts);
         setBackend((b) => ({ ...b, gpuInUse: data.gpu }));
+        setRunInfo((r) => ({ ...r, nmax: data.nmax }));
       } else if (data.type === "stats") {
         setStats(data);
       }
@@ -94,32 +137,33 @@ export default function Simulation() {
   const send = (message) => workerRef.current?.postMessage(message);
 
   const isSetup = phase === "setup";
-  const types = activeTypes(settings);
-  const selectedTypes = Object.values(settings.chargeTypes).filter(Boolean).length;
-  const canStart =
-    !!backend &&
-    settings.numberOfParticles > 0 &&
-    (!settings.useCharge || selectedTypes > 0);
-  const packing =
-    (settings.numberOfParticles * Math.PI * settings.particleRadius ** 2) /
-    (WORLD_WIDTH * WORLD_HEIGHT);
-
-  const update = (key, value) => setSettings((s) => ({ ...s, [key]: value }));
-  const setMass = (type, value) =>
-    setSettings((s) => ({ ...s, masses: { ...s.masses, [type]: value } }));
-  const toggleChargeType = (type) =>
-    setSettings((s) => ({
-      ...s,
-      chargeTypes: { ...s.chargeTypes, [type]: !s.chargeTypes[type] },
-    }));
+  const update = (key, value) =>
+    setStored((s) => ({ ...s, [mode]: { ...withDefaults(settings, s[mode]), [key]: value } }));
+  const updateNested = (group, key, value) =>
+    setStored((s) => {
+      const current = withDefaults(settings, s[mode]);
+      return { ...s, [mode]: { ...current, [group]: { ...current[group], [key]: value } } };
+    });
   const updatePlayback = (key, value) => {
     const next = { ...playback, [key]: value };
     setPlayback(next);
     send({ type: "playback", playback: next });
   };
 
+  const reset = () => {
+    send({ type: "reset" });
+    setStats(EMPTY_STATS);
+    setRunInfo(null);
+    setPhase("setup");
+  };
+  const switchMode = (next) => {
+    if (next === mode) return;
+    if (!isSetup) reset();
+    setMode(next);
+  };
   const start = () => {
-    send({ type: "start", settings, playback });
+    send({ type: "start", mode, settings, playback });
+    setRunInfo({ mode, settings });
     setPhase("running");
   };
   const restart = () => {
@@ -130,247 +174,532 @@ export default function Simulation() {
     send({ type: phase === "running" ? "pause" : "resume" });
     setPhase(phase === "running" ? "paused" : "running");
   };
-  const reset = () => {
-    send({ type: "reset" });
-    setCounts({});
-    setStats(EMPTY_STATS);
-    setPhase("setup");
-  };
+
+  const selectedTypes = Object.values(settings.chargeTypes || {}).filter(Boolean).length;
+  const canStart =
+    !!backend &&
+    (mode === "atomic"
+      ? settings.numberOfNuclei > 0
+      : settings.numberOfParticles > 0 && (!settings.useCharge || selectedTypes > 0));
+
+  const activeSettings = runInfo?.settings || settings;
+  const radiationOn = (activeSettings.radiation || "off") !== "off";
 
   return (
     <div className="simulation">
-      <div className="sidebar">
-        <section className="panel">
-          <h2>Initial conditions</h2>
-          <fieldset disabled={!isSetup}>
-            <label className="field">
-              <span>Number of particles (max {MAX_PARTICLES.toLocaleString()})</span>
-              <input
-                type="number"
-                min="1"
-                max={MAX_PARTICLES}
-                value={settings.numberOfParticles}
-                onChange={(e) =>
-                  update(
-                    "numberOfParticles",
-                    Math.min(MAX_PARTICLES, Math.max(0, parseInt(e.target.value, 10) || 0))
-                  )
+      <div className="tabs" role="tablist" aria-label="Model">
+        {Object.entries(MODES).map(([key, m]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={mode === key}
+            className={mode === key ? "tab active" : "tab"}
+            onClick={() => switchMode(key)}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <p className="mode-summary">{MODES[mode].summary}</p>
+
+      <div className="layout">
+        <div className="sidebar">
+          <section className="panel">
+            <h2>Initial conditions</h2>
+            <fieldset disabled={!isSetup}>
+              {mode === "classical" ? (
+                <ClassicalSetup
+                  settings={settings}
+                  update={update}
+                  updateNested={updateNested}
+                  selectedTypes={selectedTypes}
+                />
+              ) : (
+                <AtomicSetup settings={settings} update={update} />
+              )}
+              <Choice
+                label="Radiation"
+                options={RADIATION_LEVELS}
+                value={settings.radiation}
+                onChange={(v) => update("radiation", v)}
+                hint={
+                  mode === "atomic"
+                    ? "Excited atoms emit photons at hydrogen's real rates. Rates grow as 1/c³, so a smaller c shows it within seconds."
+                    : "Accelerated charges radiate (Larmor). Power grows as 1/c³, so a smaller c shows the effect within seconds."
                 }
               />
-            </label>
+              <Choice
+                label="Integration accuracy"
+                options={ACCURACY_LEVELS}
+                value={settings.accuracy}
+                onChange={(v) => update("accuracy", v)}
+                hint="Precise takes smaller time steps: lower energy error, slower."
+              />
+            </fieldset>
+          </section>
 
-            <div className="field">
-              <span>Interactions</span>
-              <div className="toggle-group">
-                <button
-                  type="button"
-                  className={settings.useCharge ? "active" : ""}
-                  onClick={() => update("useCharge", true)}
-                >
-                  Gravity + electric
-                </button>
-                <button
-                  type="button"
-                  className={!settings.useCharge ? "active" : ""}
-                  onClick={() => update("useCharge", false)}
-                >
-                  Gravity only
-                </button>
-              </div>
-              {settings.useCharge && (
-                <small className="hint">
-                  Real ratio kₑe²/(G·mₚ²) ≈ {ELECTRIC_TO_GRAVITY.toExponential(2)}: with
-                  charges present, gravity is far too weak to see, exactly as in nature.
-                </small>
-              )}
+          <section className="panel">
+            <h2>Playback</h2>
+            <div className="fields">
+              <Slider
+                label="Simulation speed"
+                min={0.25}
+                max={10}
+                step={0.25}
+                value={playback.speed}
+                onChange={(v) => updatePlayback("speed", v)}
+                format={(v) => `${v}×`}
+              />
+              <Slider
+                label="Max frames per second"
+                min={5}
+                max={120}
+                step={5}
+                value={playback.fps}
+                onChange={(v) => updatePlayback("fps", v)}
+              />
             </div>
+          </section>
 
-            {settings.useCharge && (
-              <div className="field">
-                <span>Charge types to include</span>
-                <div className="toggle-group">
-                  {Object.entries(CHARGE_TYPES).map(([key, type]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className={settings.chargeTypes[key] ? "active" : ""}
-                      onClick={() => toggleChargeType(key)}
-                    >
-                      <span className="dot" style={{ background: type.color }} />
-                      {type.label}
-                    </button>
-                  ))}
-                </div>
-                {selectedTypes === 0 && (
-                  <small className="hint">Pick at least one charge type.</small>
-                )}
-              </div>
+          <Limits mode={mode} charts={stats.charts} settings={activeSettings} running={!isSetup} />
+        </div>
+
+        <section className="stage">
+          <div className="controls">
+            {isSetup ? (
+              <button className="primary" onClick={start} disabled={!canStart}>
+                ▶ Start simulation
+              </button>
+            ) : (
+              <>
+                <button className="primary" onClick={togglePause}>
+                  {phase === "running" ? "⏸ Pause" : "▶ Resume"}
+                </button>
+                <button onClick={() => send({ type: "step" })} disabled={phase === "running"}>
+                  ⏭ Step
+                </button>
+                <button onClick={restart}>↺ Restart</button>
+                <button onClick={reset}>⚙ New setup</button>
+              </>
             )}
-
-            {types.length > 0 && (
-              <div className="field">
-                <span>Particle masses (proton masses)</span>
-                {types.map((key) => (
-                  <Slider
-                    key={key}
-                    label={
-                      <>
-                        <span className="dot" style={{ background: CHARGE_TYPES[key].color }} />
-                        {CHARGE_TYPES[key].label}
-                      </>
-                    }
-                    min={1}
-                    max={200}
-                    value={settings.masses[key]}
-                    onChange={(v) => setMass(key, v)}
-                  />
-                ))}
-              </div>
-            )}
-
-            <Slider
-              label="Particle radius"
-              min={1}
-              max={8}
-              value={settings.particleRadius}
-              onChange={(v) => update("particleRadius", v)}
-            />
-            {packing > 0.5 && (
-              <small className="hint">
-                The box is {Math.round(packing * 100)}% full: some particles may start
-                overlapping. Use fewer or smaller particles.
-              </small>
-            )}
-            <Slider
-              label="Initial speed (max)"
-              min={0}
-              max={5}
-              step={0.5}
-              value={settings.initialSpeed}
-              onChange={(v) => update("initialSpeed", v)}
-              format={(v) => (v === 0 ? "at rest" : v)}
-            />
-            <Slider
-              label={settings.useCharge ? "Electric strength (kₑ)" : "Gravity strength (G)"}
-              min={0}
-              max={5}
-              step={0.5}
-              value={settings.forceStrength}
-              onChange={(v) => update("forceStrength", v)}
-            />
-            <Slider
-              label="Collision elasticity"
-              min={0}
-              max={1}
-              step={0.05}
-              value={settings.restitution}
-              onChange={(v) => update("restitution", v)}
-              format={(v) => (v === 1 ? "1 (elastic)" : v.toFixed(2))}
-            />
-            <div className="field">
-              <span>Integration accuracy</span>
-              <div className="toggle-group">
-                {Object.entries(ACCURACY_LEVELS).map(([key, level]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={settings.accuracy === key ? "active" : ""}
-                    onClick={() => update("accuracy", key)}
-                  >
-                    {level.label}
-                  </button>
-                ))}
-              </div>
-              <small className="hint">
-                Precise recomputes forces more often: lower energy error, lower FPS.
-              </small>
-            </div>
-          </fieldset>
-        </section>
-
-        <section className="panel">
-          <h2>Playback</h2>
-          <div className="fields">
-            <Slider
-              label="Simulation speed"
-              min={0.25}
-              max={10}
-              step={0.25}
-              value={playback.speed}
-              onChange={(v) => updatePlayback("speed", v)}
-              format={(v) => `${v}×`}
-            />
-            <Slider
-              label="Max frames per second"
-              min={5}
-              max={120}
-              step={5}
-              value={playback.fps}
-              onChange={(v) => updatePlayback("fps", v)}
-            />
           </div>
+
+          <div className="canvas-holder" ref={stageRef} />
+
+          {error && <p className="error">{error}</p>}
+
+          <Legend mode={mode} nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)} settings={activeSettings} />
+
+          <div className="stats">
+            <span>
+              Status: <strong>{phase}</strong>
+            </span>
+            <span>Frames: {stats.frames}</span>
+            {phase === "running" && stats.fps > 0 && <span>FPS: {stats.fps}</span>}
+            {!isSetup && <span>Physics: {stats.physicsMs.toFixed(1)} ms/frame</span>}
+            {!isSetup && stats.simSpeed < 0.98 && (
+              <span
+                className="warn"
+                title="Tight orbits need tiny time steps. Instead of losing accuracy, each frame advances less simulated time."
+              >
+                Slow motion: {stats.simSpeed.toFixed(2)}×
+              </span>
+            )}
+            {stats.energyError !== null && (
+              <span title="Error in total energy (kinetic + potential + internal + radiated) since the start, relative to the kinetic energy. Collisions, level jumps and radiation are all accounted, so this measures only the integrator.">
+                Energy error: {stats.energyError.toFixed(2)}%
+              </span>
+            )}
+            {!isSetup && radiationOn && <span>Radiated: {stats.radiatedEV?.toFixed(1)} eV</span>}
+          </div>
+          {!isSetup && mode === "atomic" && stats.events && (
+            <p className="hint events">
+              Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
+              {stats.events.deexcitation.toLocaleString()} · ionizations{" "}
+              {stats.events.ionization.toLocaleString()} · recombinations{" "}
+              {stats.events.recombination.toLocaleString()}
+              {radiationOn && ` · photons ${stats.events.emission.toLocaleString()}`}
+            </p>
+          )}
+          {backend && (
+            <p className="hint">
+              Forces:{" "}
+              {!isSetup && backend.gpuInUse === false
+                ? "CPU (small system)"
+                : backend.gpuForces
+                  ? "GPU"
+                  : "CPU (no GPU float support)"}{" "}
+              · Rendering: {backend.renderer === "webgl" ? "WebGL" : "2D canvas"}
+            </p>
+          )}
+          {isSetup && <p className="hint">Set the initial conditions, then press Start.</p>}
         </section>
+
+        <Charts mode={mode} charts={stats.charts} radiationOn={radiationOn} running={!isSetup} />
+      </div>
+    </div>
+  );
+}
+
+function ClassicalSetup({ settings, update, updateNested, selectedTypes }) {
+  const types = classicalTypes(settings);
+  const packing =
+    (settings.numberOfParticles * Math.PI * settings.particleRadius ** 2) /
+    (WORLD_WIDTH * WORLD_HEIGHT);
+  const realMasses =
+    Math.abs(settings.masses.positive - REAL_MASS_RATIO) < 0.5 && settings.masses.negative === 1;
+  return (
+    <>
+      <NumberField
+        label={`Number of particles (max ${MAX_PARTICLES.toLocaleString()})`}
+        value={settings.numberOfParticles}
+        max={MAX_PARTICLES}
+        onChange={(v) => update("numberOfParticles", v)}
+      />
+
+      <div className="field">
+        <span>Interactions</span>
+        <div className="toggle-group">
+          <button
+            type="button"
+            className={settings.useCharge ? "active" : ""}
+            onClick={() => update("useCharge", true)}
+          >
+            Gravity + electric
+          </button>
+          <button
+            type="button"
+            className={!settings.useCharge ? "active" : ""}
+            onClick={() => update("useCharge", false)}
+          >
+            Gravity only
+          </button>
+        </div>
+        {settings.useCharge && (
+          <small className="hint">
+            Real ratio kₑe²/(G·mₚ²) ≈ {ELECTRIC_TO_GRAVITY.toExponential(2)}: with charges
+            present, gravity is far too weak to see, exactly as in nature.
+          </small>
+        )}
       </div>
 
-      <section className="stage">
-        <div className="controls">
-          {isSetup ? (
-            <button className="primary" onClick={start} disabled={!canStart}>
-              ▶ Start simulation
-            </button>
-          ) : (
-            <>
-              <button className="primary" onClick={togglePause}>
-                {phase === "running" ? "⏸ Pause" : "▶ Resume"}
+      {settings.useCharge && (
+        <div className="field">
+          <span>Charge types to include</span>
+          <div className="toggle-group">
+            {Object.entries(CLASSICAL_TYPES).map(([key, type]) => (
+              <button
+                key={key}
+                type="button"
+                className={settings.chargeTypes[key] ? "active" : ""}
+                onClick={() => updateNested("chargeTypes", key, !settings.chargeTypes[key])}
+              >
+                <span className="dot" style={{ background: type.color }} />
+                {type.label}
               </button>
-              <button onClick={() => send({ type: "step" })} disabled={phase === "running"}>
-                ⏭ Step
-              </button>
-              <button onClick={restart}>↺ Restart</button>
-              <button onClick={reset}>⚙ New setup</button>
-            </>
-          )}
-        </div>
-
-        <div className="canvas-holder" ref={stageRef} />
-
-        {error && <p className="error">{error}</p>}
-
-        <div className="stats">
-          <span>
-            Status: <strong>{phase}</strong>
-          </span>
-          <span>Frames: {stats.frames}</span>
-          {phase === "running" && stats.fps > 0 && <span>FPS: {stats.fps}</span>}
-          {!isSetup && <span>Physics: {stats.physicsMs.toFixed(1)} ms/frame</span>}
-          {stats.energyError !== null && (
-            <span title="Numerical error in total energy since the start. Only meaningful with fully elastic collisions; lower elasticity removes energy on purpose.">
-              Energy error: {stats.energyError.toFixed(2)}%
-            </span>
-          )}
-          {Object.entries(CHARGE_TYPES)
-            .filter(([key]) => counts[key])
-            .map(([key, t]) => (
-              <span key={key}>
-                <span className="dot" style={{ background: t.color }} />
-                {counts[key].toLocaleString()}
-              </span>
             ))}
+          </div>
+          {selectedTypes === 0 && <small className="hint">Pick at least one charge type.</small>}
         </div>
-        {backend && (
-          <p className="hint">
-            Forces:{" "}
-            {!isSetup && backend.gpuInUse === false
-              ? "CPU (small system)"
-              : backend.gpuForces
-                ? "GPU"
-                : "CPU (no GPU float support)"}{" "}
-            · Rendering: {backend.renderer === "webgl" ? "WebGL" : "2D canvas"}
-          </p>
-        )}
-        {isSetup && <p className="hint">Set the initial conditions, then press Start.</p>}
-      </section>
+      )}
+
+      {types.length > 0 && (
+        <div className="field">
+          <span className="field-row">
+            Particle masses
+            {settings.useCharge && (
+              <button
+                type="button"
+                className="link"
+                disabled={realMasses}
+                onClick={() => {
+                  updateNested("masses", "positive", REAL_MASS_RATIO);
+                  updateNested("masses", "negative", 1);
+                  updateNested("masses", "neutral", 1838.68);
+                }}
+              >
+                {realMasses ? "real masses ✓" : "use real masses"}
+              </button>
+            )}
+          </span>
+          {types.map((key) => (
+            <LogSlider
+              key={key}
+              label={
+                <>
+                  <span className="dot" style={{ background: CLASSICAL_TYPES[key].color }} />
+                  {CLASSICAL_TYPES[key].label}
+                </>
+              }
+              min={1}
+              max={200 * REAL_MASS_RATIO}
+              value={settings.masses[key]}
+              onChange={(v) => updateNested("masses", key, v)}
+              format={formatMass}
+            />
+          ))}
+        </div>
+      )}
+
+      <Slider
+        label={settings.useCharge ? "Particle size ε" : "Particle radius"}
+        min={0.25}
+        max={8}
+        step={0.25}
+        value={settings.particleRadius}
+        onChange={(v) => update("particleRadius", v)}
+        format={(v) => `${v} px`}
+      />
+      {settings.useCharge && (
+        <small className="hint">
+          Charges are points whose force is smoothed inside ε; neutral particles are hard disks
+          of this radius. ε is the only thing that stops a classical atom from collapsing, so its
+          deepest binding is kₑe²/ε ≈ {(13.6 / settings.particleRadius).toFixed(1)} eV.
+        </small>
+      )}
+      {packing > 0.5 && (
+        <small className="hint">
+          The box is {Math.round(packing * 100)}% full: some particles may start overlapping.
+        </small>
+      )}
+
+      <LogSlider
+        label="Initial temperature"
+        min={0.05}
+        max={30}
+        value={settings.temperature}
+        onChange={(v) => update("temperature", v)}
+        format={formatTemperature}
+      />
+      {!settings.useCharge && (
+        <Slider
+          label="Gravity strength (G)"
+          min={0}
+          max={5}
+          step={0.5}
+          value={settings.forceStrength}
+          onChange={(v) => update("forceStrength", v)}
+        />
+      )}
+    </>
+  );
+}
+
+function AtomicSetup({ settings, update }) {
+  const nmax = maxLevelFor(settings.numberOfNuclei);
+  return (
+    <>
+      <NumberField
+        label={`Hydrogen nuclei (max ${MAX_NUCLEI.toLocaleString()})`}
+        value={settings.numberOfNuclei}
+        max={MAX_NUCLEI}
+        onChange={(v) => update("numberOfNuclei", v)}
+      />
+      <small className="hint">
+        Levels n = 1…{nmax} fit at this density; larger orbits would overlap the neighbours,
+        so they merge into the continuum.
+      </small>
+
+      <div className="field">
+        <span>Start as</span>
+        <div className="toggle-group">
+          <button
+            type="button"
+            className={settings.start === "atoms" ? "active" : ""}
+            onClick={() => update("start", "atoms")}
+          >
+            Neutral atoms (n = 1)
+          </button>
+          <button
+            type="button"
+            className={settings.start === "plasma" ? "active" : ""}
+            onClick={() => update("start", "plasma")}
+          >
+            Ionized plasma
+          </button>
+        </div>
+      </div>
+
+      <LogSlider
+        label="Initial temperature"
+        min={0.05}
+        max={30}
+        value={settings.temperature}
+        onChange={(v) => update("temperature", v)}
+        format={formatTemperature}
+      />
+      <small className="hint">
+        Ionizing hydrogen takes 13.6 eV, so atoms only excite in a hot gas (a few eV is
+        already tens of thousands of kelvin).
+      </small>
+
+      <div className="field">
+        <span>Proton / electron mass ratio</span>
+        <div className="toggle-group">
+          {MASS_RATIOS.map((r) => (
+            <button
+              key={r.label}
+              type="button"
+              className={settings.massRatio === r.value ? "active" : ""}
+              onClick={() => update("massRatio", r.value)}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+        <small className="hint">
+          Electrons move √ratio times faster than protons. A smaller ratio runs much faster and
+          keeps the physics qualitatively the same (a standard plasma-simulation trick).
+        </small>
+      </div>
+    </>
+  );
+}
+
+function Legend({ mode, nmax, settings }) {
+  if (mode === "atomic") {
+    return (
+      <div className="legend" aria-label="Legend">
+        <span>
+          <span className="dot" style={{ background: ELECTRON_COLOR }} />
+          electron
+        </span>
+        <span>
+          <span className="dot" style={{ background: PROTON_COLOR }} />
+          proton
+        </span>
+        <span className="legend-levels">
+          atom, by level:
+          {Array.from({ length: nmax }, (_, k) => (
+            <span key={k}>
+              <span className="dot" style={{ background: LEVEL_COLORS[k + 1] }} />
+              {k + 1}
+            </span>
+          ))}
+        </span>
+        <span className="hint">(drawn at the Bohr radius n²·a₀)</span>
+      </div>
+    );
+  }
+  return (
+    <div className="legend" aria-label="Legend">
+      {classicalTypes(settings).map((key) => (
+        <span key={key}>
+          <span className="dot" style={{ background: CLASSICAL_TYPES[key].color }} />
+          {CLASSICAL_TYPES[key].label}
+        </span>
+      ))}
     </div>
+  );
+}
+
+function Limits({ mode, charts, settings, running }) {
+  const pairs = charts?.pairs;
+  return (
+    <section className="panel limits">
+      <h2>What this model gets wrong</h2>
+      {mode === "classical" ? (
+        <ul>
+          {settings.useCharge ? (
+            <>
+              <li>
+                <strong>No natural atom size.</strong> Electron–proton pairs bind at any distance
+                and any energy (see “Bound pairs”). The deepest binding is set only by the
+                particle size ε you chose.
+                {running && pairs?.strongestEV != null && (
+                  <span className="live">
+                    {" "}
+                    Now: {(-pairs.strongestEV).toFixed(1)} eV (Bohr's hydrogen: 13.6 eV).
+                  </span>
+                )}
+              </li>
+              <li>
+                <strong>Collapse.</strong> Shrink ε and the binding grows without limit:
+                classical matter made of point charges is unstable.
+              </li>
+              <li>
+                <strong>Radiation.</strong> With radiation on, orbiting electrons radiate
+                continuously and spiral in. Real atoms have a stable ground state and emit sharp
+                lines.
+              </li>
+              <li>
+                <strong>Ever-smaller time steps.</strong> Tighter orbits are faster, so the run
+                slows down (“slow motion”) instead of losing accuracy.
+              </li>
+            </>
+          ) : (
+            <li>
+              Gravity-only mode has no charges, so none of the atomic problems show up here.
+              Switch to “Gravity + electric”.
+            </li>
+          )}
+        </ul>
+      ) : (
+        <ul>
+          <li>
+            <strong>No molecules.</strong> Bohr atoms have no chemical bonds: H₂ can't form.
+          </li>
+          <li>
+            <strong>Only hydrogen.</strong> Bohr's rule works for one electron per nucleus.
+          </li>
+          <li>
+            <strong>Statistical transitions.</strong> Level jumps are drawn to satisfy detailed
+            balance, not from measured cross sections. Ionization balance (Saha) is only
+            approximate.
+          </li>
+          <li>
+            <strong>Borrowed rates.</strong> Bohr's model gives no emission rates; they come from
+            full quantum mechanics.
+          </li>
+          <li>
+            <strong>A 2D world.</strong> 3D force laws in a plane; free charges' Coulomb force is
+            smoothed inside 6 a₀.
+          </li>
+        </ul>
+      )}
+    </section>
+  );
+}
+
+const formatMass = (v) => {
+  const me = v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString();
+  return v >= 100 ? `${me} mₑ (${(v / REAL_MASS_RATIO).toFixed(2)} mₚ)` : `${me} mₑ`;
+};
+
+function Choice({ label, options, value, onChange, hint }) {
+  return (
+    <div className="field">
+      <span>{label}</span>
+      <div className="toggle-group">
+        {Object.entries(options).map(([key, option]) => (
+          <button
+            key={key}
+            type="button"
+            className={value === key ? "active" : ""}
+            onClick={() => onChange(key)}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      {hint && <small className="hint">{hint}</small>}
+    </div>
+  );
+}
+
+function NumberField({ label, value, max, onChange }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      <input
+        type="number"
+        min="1"
+        max={max}
+        value={value}
+        onChange={(e) => onChange(Math.min(max, Math.max(0, parseInt(e.target.value, 10) || 0)))}
+      />
+    </label>
   );
 }
 
@@ -387,6 +716,33 @@ function Slider({ label, min, max, step = 1, value, onChange, format = (v) => v 
         step={step}
         value={value}
         onChange={(e) => onChange(parseFloat(e.target.value))}
+      />
+    </label>
+  );
+}
+
+// Logarithmic slider for quantities spanning several orders of magnitude.
+function LogSlider({ label, min, max, value, onChange, format }) {
+  const steps = 1000;
+  const toPos = (v) => (Math.log(v / min) / Math.log(max / min)) * steps;
+  const fromPos = (p) => {
+    const v = min * (max / min) ** (p / steps);
+    // Round to 3 significant figures so values read cleanly.
+    const mag = 10 ** (Math.floor(Math.log10(v)) - 2);
+    return Math.round(v / mag) * mag;
+  };
+  return (
+    <label className="field">
+      <span>
+        {label}: <strong>{format(value)}</strong>
+      </span>
+      <input
+        type="range"
+        min={0}
+        max={steps}
+        step={1}
+        value={toPos(value)}
+        onChange={(e) => onChange(fromPos(parseFloat(e.target.value)))}
       />
     </label>
   );

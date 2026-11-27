@@ -19,80 +19,13 @@ main {
   text-align: center;
 }
 
-.controls {
-  min-height: 34px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 12px;
-}
-
-canvas {
-  height: auto;
-  max-width: 100%;
-  border: 1px solid #444;
+h1 {
+  margin: 0 0 16px;
 }
 
 h2 {
   margin: 0 0 12px;
-  font-size: 1.1rem;
-}
-
-.simulation {
-  /* Fixed width (not shrink-to-fit), so changing stats text can't resize the canvas. */
-  width: 100%;
-  max-width: 1124px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 24px;
-  justify-content: center;
-  align-items: flex-start;
-  text-align: left;
-}
-
-.panel {
-  width: 300px;
-  max-width: 100%;
-  background: #1b1b1b;
-  border: 1px solid #333;
-  border-radius: 8px;
-  padding: 16px;
-}
-
-fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-fieldset:disabled {
-  opacity: 0.5;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 0.9rem;
-}
-
-.field input[type="number"] {
-  padding: 6px;
-  background: #111;
-  color: #eee;
-  border: 1px solid #444;
-  border-radius: 4px;
-}
-
-.toggle-group {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  font-size: 1.05rem;
 }
 
 button {
@@ -114,6 +47,12 @@ button:disabled {
   cursor: not-allowed;
 }
 
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #4a7bbd;
+  outline-offset: 2px;
+}
+
 button.active {
   background: #2d4f7c;
   border-color: #4a7bbd;
@@ -124,20 +63,175 @@ button.primary {
   border-color: #3f9150;
 }
 
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #7fb2ff;
+  font-size: 0.8rem;
+  text-decoration: underline;
+}
+
+button.link:disabled {
+  color: #8a8a8a;
+  text-decoration: none;
+  opacity: 1;
+}
+
+/* ---- tabs */
+
+.simulation {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tabs {
+  display: inline-flex;
+  padding: 4px;
+  gap: 4px;
+  background: #1b1b1b;
+  border: 1px solid #333;
+  border-radius: 10px;
+}
+
+.tab {
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font-weight: 600;
+}
+
+.tab.active {
+  background: #2d4f7c;
+}
+
+.mode-summary {
+  max-width: 760px;
+  margin: 10px 0 20px;
+  color: #bbb;
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+/* ---- layout: controls | canvas | charts
+   The canvas width depends only on the window width (never on content), so
+   it can't resize while the simulation runs. 100vw ignores scrollbars. */
+
+.layout {
+  --stage: min(800px, calc(100vw - 48px));
+  display: grid;
+  gap: 24px;
+  justify-content: center;
+  align-items: start;
+  text-align: left;
+  grid-template-columns: var(--stage);
+  grid-template-areas: "side" "stage" "charts";
+}
+
+@media (min-width: 900px) {
+  .layout {
+    --stage: min(800px, calc(100vw - 400px));
+    grid-template-columns: 300px var(--stage);
+    grid-template-rows: auto 1fr;
+    grid-template-areas: "side stage" "side charts";
+  }
+}
+
+@media (min-width: 1480px) {
+  .layout {
+    --stage: min(800px, calc(100vw - 740px));
+    grid-template-columns: 300px var(--stage) 340px;
+    grid-template-rows: auto;
+    grid-template-areas: "side stage charts";
+  }
+}
+
+.sidebar {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
 .stage {
+  grid-area: stage;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
+  width: var(--stage);
 }
 
-.stats {
+.charts {
+  grid-area: charts;
+  min-width: 0;
+}
+
+.panel {
+  background: #1b1b1b;
+  border: 1px solid #333;
+  border-radius: 8px;
+  padding: 16px;
+}
+
+/* ---- form */
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+fieldset:disabled {
+  opacity: 0.5;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.field-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.field input[type="number"] {
+  padding: 6px;
+  background: #111;
+  color: #eee;
+  border: 1px solid #444;
+  border-radius: 4px;
+}
+
+.toggle-group {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  font-variant-numeric: tabular-nums;
-  gap: 16px;
-  font-size: 0.9rem;
+  gap: 6px;
+}
+
+.hint {
+  color: #999;
+  font-size: 0.82rem;
+  line-height: 1.4;
 }
 
 .dot {
@@ -150,42 +244,23 @@ button.primary {
   border: 1px solid #555;
 }
 
-.hint {
-  color: #999;
-  font-size: 0.85rem;
+.error {
+  color: #ff6b6b;
 }
 
-.sidebar {
+.warn {
+  color: #ffcc66;
+}
+
+/* ---- stage */
+
+.controls {
+  min-height: 34px;
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 300px;
-  max-width: 100%;
-}
-
-.sidebar .panel {
-  width: auto;
-}
-
-.fields {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.stage {
-  /* Size set by the window width only, never by the text around it, so the
-     canvas can't resize while the simulation runs. 100vw ignores scrollbars. */
-  flex: none;
-  width: min(800px, calc(100vw - 48px));
-}
-
-/* Wide enough for the controls beside the canvas: 300px sidebar + 24px gap
-   + page padding + room for a scrollbar. */
-@media (min-width: 900px) {
-  .stage {
-    width: min(800px, calc(100vw - 400px));
-  }
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
 }
 
 .canvas-holder {
@@ -200,6 +275,125 @@ button.primary {
   border: 1px solid #444;
 }
 
-.error {
-  color: #ff6b6b;
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  font-size: 0.85rem;
+  color: #ccc;
+}
+
+.legend-levels {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.legend-levels .dot {
+  margin-right: 3px;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 16px;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.events {
+  margin: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- limits */
+
+.limits ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.85rem;
+  line-height: 1.4;
+  color: #ccc;
+}
+
+.limits .live {
+  color: #ffcc66;
+}
+
+/* ---- charts */
+
+.charts .panel {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+.chart-header {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.chart-header h2 {
+  margin: 0;
+}
+
+.pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pill {
+  padding: 3px 9px;
+  font-size: 0.8rem;
+  border-radius: 999px;
+}
+
+.pill.active {
+  background: #2d4f7c;
+  border-color: #4a7bbd;
+}
+
+.chart {
+  margin: 0;
+  min-width: 0;
+}
+
+.chart figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+  margin-bottom: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chart figcaption span {
+  color: #aaa;
+}
+
+.chart-canvas {
+  display: block;
+  width: 100%;
+  height: 150px;
+  border: 0;
+  background: #141414;
+  border-radius: 4px;
+}
+
+.chart-note {
+  margin: 4px 0 0;
+  color: #8f8f8f;
+  font-size: 0.76rem;
+  line-height: 1.35;
 }
