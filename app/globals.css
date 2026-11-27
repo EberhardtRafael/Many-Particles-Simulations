@@ -1,3 +1,9 @@
+html {
+  /* Always reserve the scrollbar's space, so the page (and the canvas) keeps
+     its width when the content height changes. */
+  scrollbar-gutter: stable;
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -35,6 +41,9 @@ h2 {
 }
 
 .simulation {
+  /* Fixed width (not shrink-to-fit), so changing stats text can't resize the canvas. */
+  width: 100%;
+  max-width: 1124px;
   display: flex;
   flex-wrap: wrap;
   gap: 24px;
@@ -125,6 +134,8 @@ button.primary {
 .stats {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
   gap: 16px;
   font-size: 0.9rem;
 }
@@ -163,9 +174,18 @@ button.primary {
 }
 
 .stage {
-  flex: 1 1 480px;
-  max-width: 800px;
-  min-width: 0;
+  /* Size set by the window width only, never by the text around it, so the
+     canvas can't resize while the simulation runs. 100vw ignores scrollbars. */
+  flex: none;
+  width: min(800px, calc(100vw - 48px));
+}
+
+/* Wide enough for the controls beside the canvas: 300px sidebar + 24px gap
+   + page padding + room for a scrollbar. */
+@media (min-width: 900px) {
+  .stage {
+    width: min(800px, calc(100vw - 400px));
+  }
 }
 
 .canvas-holder {
