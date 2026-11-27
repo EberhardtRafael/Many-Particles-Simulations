@@ -171,6 +171,32 @@ export default function Simulation() {
     };
     worker.onerror = (event) => setError(`Simulation error: ${event.message}`);
 
+    // Drag (mouse, pen or finger) to move the view; double-click recentres.
+    // Deltas are sent in world pixels; the view itself lives in the worker.
+    let drag = null;
+    canvas.addEventListener("pointerdown", (e) => {
+      drag = { x: e.clientX, y: e.clientY };
+      canvas.setPointerCapture(e.pointerId);
+      canvas.classList.add("dragging");
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const k = WORLD_WIDTH / canvas.clientWidth;
+      worker.postMessage({
+        type: "pan",
+        dx: -(e.clientX - drag.x) * k,
+        dy: -(e.clientY - drag.y) * k,
+      });
+      drag = { x: e.clientX, y: e.clientY };
+    });
+    const endDrag = () => {
+      drag = null;
+      canvas.classList.remove("dragging");
+    };
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+    canvas.addEventListener("dblclick", () => worker.postMessage({ type: "center" }));
+
     const offscreen = canvas.transferControlToOffscreen();
     worker.postMessage({ type: "init", canvas: offscreen, dpr }, [offscreen]);
 
@@ -361,7 +387,24 @@ export default function Simulation() {
           )}
         </div>
 
-        <div className="canvas-holder" ref={stageRef} />
+        <div className="canvas-holder">
+          {/* The canvas is inserted here imperatively (see the effect above). */}
+          <div ref={stageRef} />
+          {!isSetup && (
+            <button
+              type="button"
+              className="recenter"
+              onClick={() => send({ type: "center" })}
+              title={
+                mode === "gravity"
+                  ? "Centre the view on the cluster's centre of mass (or double-click the frame). Drag the frame to look around."
+                  : "Back to the box (or double-click the frame). Drag the frame to look around."
+              }
+            >
+              ⌖ Center
+            </button>
+          )}
+        </div>
 
         {error && <p className="error">{error}</p>}
 

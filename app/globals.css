@@ -704,3 +704,29 @@ fieldset:disabled {
     background: #555;
   }
 }
+
+/* ---- panning the view */
+
+.canvas-holder {
+  position: relative;
+}
+
+.sim-canvas {
+  cursor: grab;
+  touch-action: none; /* drags pan the view instead of scrolling the page */
+}
+
+.sim-canvas.dragging {
+  cursor: grabbing;
+}
+
+.recenter {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 10px;
+  font-size: 0.85rem;
+  background: rgba(30, 30, 30, 0.8);
+  border-color: #555;
+  backdrop-filter: blur(4px);
+}
