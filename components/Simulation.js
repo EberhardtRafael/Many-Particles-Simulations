@@ -2,15 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import Charts, { formatTemperature } from "./Charts";
+import { starColor } from "../lib/diagnostics";
 import {
   ACCURACY_LEVELS,
   CLASSICAL_TYPES,
   ELECTRIC_TO_GRAVITY,
   ELECTRON_COLOR,
   LEVEL_COLORS,
+  MASS_FUNCTIONS,
   PROTON_COLOR,
   RADIATION_LEVELS,
   REAL_MASS_RATIO,
+  STAR_EXAGGERATION,
+  STRUCTURES,
   WORLD_HEIGHT,
   WORLD_WIDTH,
 } from "../lib/physics";
@@ -27,6 +31,11 @@ const MODES = {
     summary:
       "Hydrogen with Bohr's rule L = nħ: atoms have real sizes and energy levels, collisions excite and ionize them, and they glow at sharp spectral lines. It has its own limits, listed under “What this model gets wrong”.",
   },
+  gravity: {
+    label: "Gravity (stars)",
+    summary:
+      "Newtonian gravity only, no relativity. Stars fall together, relax into star clusters with a dense core and a halo, and the heavy stars sink to the centre. Colliding stars merge, and the collision energy becomes heat inside them.",
+  },
 };
 
 const MAX_PARTICLES = 10000;
@@ -39,14 +48,12 @@ const MASS_RATIOS = [
 
 const CLASSICAL_DEFAULTS = {
   numberOfParticles: 600,
-  useCharge: true,
   chargeTypes: { positive: true, negative: true, neutral: false },
   masses: { positive: REAL_MASS_RATIO, negative: 1, neutral: 1838.68 }, // electron masses
   // Not 1 px: with ε = 2·a0 the classical floor ke/ε would land exactly on
   // Bohr's 13.6 eV by coincidence of units.
   particleRadius: 2,
   temperature: 1, // eV
-  forceStrength: 1,
   accuracy: "balanced",
   radiation: "off",
 };
@@ -60,6 +67,22 @@ const ATOMIC_DEFAULTS = {
   radiation: "c30",
 };
 
+const MAX_STARS = 10000;
+const GRAVITY_DEFAULTS = {
+  numberOfStars: 2000,
+  structure: "clumps",
+  virial: STRUCTURES.clumps.virial,
+  spin: 0.2,
+  masses: "salpeter",
+  starSize: 0.0005, // px for a 1 M☉ star
+  accuracy: "balanced",
+};
+const DEFAULTS = {
+  classical: CLASSICAL_DEFAULTS,
+  atomic: ATOMIC_DEFAULTS,
+  gravity: GRAVITY_DEFAULTS,
+};
+
 const DEFAULT_PLAYBACK = { fps: 60, speed: 1 };
 const EMPTY_STATS = { frames: 0, fps: 0, physicsMs: 0, energyError: null, charts: null };
 
@@ -67,18 +90,15 @@ const EMPTY_STATS = { frames: 0, fps: 0, physicsMs: 0, energyError: null, charts
 const withDefaults = (defaults, stored) => {
   const merged = { ...defaults, ...stored };
   for (const key of ["chargeTypes", "masses"]) {
-    if (defaults[key]) merged[key] = { ...defaults[key], ...stored[key] };
+    if (typeof defaults[key] === "object") merged[key] = { ...defaults[key], ...stored[key] };
   }
   return merged;
 };
 
 export default function Simulation() {
   const [mode, setMode] = useState("classical");
-  const [stored, setStored] = useState({ classical: CLASSICAL_DEFAULTS, atomic: ATOMIC_DEFAULTS });
-  const settings = withDefaults(
-    mode === "atomic" ? ATOMIC_DEFAULTS : CLASSICAL_DEFAULTS,
-    stored[mode] || {}
-  );
+  const [stored, setStored] = useState(DEFAULTS);
+  const settings = withDefaults(DEFAULTS[mode], stored[mode] || {});
   const [playback, setPlayback] = useState(DEFAULT_PLAYBACK);
   // "setup" -> "running" <-> "paused"
   const [phase, setPhase] = useState("setup");
@@ -180,10 +200,12 @@ export default function Simulation() {
     !!backend &&
     (mode === "atomic"
       ? settings.numberOfNuclei > 0
-      : settings.numberOfParticles > 0 && (!settings.useCharge || selectedTypes > 0));
+      : mode === "gravity"
+        ? settings.numberOfStars > 1
+        : settings.numberOfParticles > 0 && selectedTypes > 0);
 
   const activeSettings = runInfo?.settings || settings;
-  const radiationOn = (activeSettings.radiation || "off") !== "off";
+  const radiationOn = mode !== "gravity" && (activeSettings.radiation || "off") !== "off";
 
   return (
     <div className="simulation">
@@ -215,20 +237,24 @@ export default function Simulation() {
                   updateNested={updateNested}
                   selectedTypes={selectedTypes}
                 />
-              ) : (
+              ) : mode === "atomic" ? (
                 <AtomicSetup settings={settings} update={update} />
+              ) : (
+                <GravitySetup settings={settings} update={update} />
               )}
-              <Choice
-                label="Radiation"
-                options={RADIATION_LEVELS}
-                value={settings.radiation}
-                onChange={(v) => update("radiation", v)}
-                hint={
-                  mode === "atomic"
-                    ? "Excited atoms emit photons at hydrogen's real rates. Rates grow as 1/c³, so a smaller c shows it within seconds."
-                    : "Accelerated charges radiate (Larmor). Power grows as 1/c³, so a smaller c shows the effect within seconds."
-                }
-              />
+              {mode !== "gravity" && (
+                <Choice
+                  label="Radiation"
+                  options={RADIATION_LEVELS}
+                  value={settings.radiation}
+                  onChange={(v) => update("radiation", v)}
+                  hint={
+                    mode === "atomic"
+                      ? "Excited atoms emit photons at hydrogen's real rates. Rates grow as 1/c³, so a smaller c shows it within seconds."
+                      : "Accelerated charges radiate (Larmor). Power grows as 1/c³, so a smaller c shows the effect within seconds."
+                  }
+                />
+              )}
               <Choice
                 label="Integration accuracy"
                 options={ACCURACY_LEVELS}
@@ -289,7 +315,11 @@ export default function Simulation() {
 
           {error && <p className="error">{error}</p>}
 
-          <Legend mode={mode} nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)} settings={activeSettings} />
+          <Legend
+            mode={mode}
+            nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)}
+            settings={activeSettings}
+          />
 
           <div className="stats">
             <span>
@@ -311,8 +341,25 @@ export default function Simulation() {
                 Energy error: {stats.energyError.toFixed(2)}%
               </span>
             )}
-            {!isSetup && radiationOn && <span>Radiated: {stats.radiatedEV?.toFixed(1)} eV</span>}
+            {!isSetup && radiationOn && mode !== "gravity" && (
+              <span>Radiated: {stats.radiatedEV?.toFixed(1)} eV</span>
+            )}
+            {!isSetup && mode === "gravity" && stats.frameMyr > 0 && (
+              <span title="Simulated time, and the same in initial crossing times (the time a star takes to cross the cluster).">
+                Time: {(stats.simTime * stats.frameMyr).toFixed(2)} Myr (
+                {(stats.simTime / 150).toFixed(1)} t<sub>cross</sub>)
+              </span>
+            )}
           </div>
+          {!isSetup && mode === "gravity" && stats.charts && (
+            <p className="hint events">
+              Stars {stats.charts.stars.toLocaleString()}
+              {stats.charts.outside > 0 &&
+                ` (${stats.charts.outside.toLocaleString()} beyond the view)`}{" "}
+              · mergers {stats.events.merger.toLocaleString()} · collision heat{" "}
+              {(stats.heatFraction * 100).toFixed(1)}% of the cluster's initial energy
+            </p>
+          )}
           {!isSetup && mode === "atomic" && stats.events && (
             <p className="hint events">
               Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
@@ -359,69 +406,44 @@ function ClassicalSetup({ settings, update, updateNested, selectedTypes }) {
       />
 
       <div className="field">
-        <span>Interactions</span>
+        <span>Charge types to include</span>
         <div className="toggle-group">
-          <button
-            type="button"
-            className={settings.useCharge ? "active" : ""}
-            onClick={() => update("useCharge", true)}
-          >
-            Gravity + electric
-          </button>
-          <button
-            type="button"
-            className={!settings.useCharge ? "active" : ""}
-            onClick={() => update("useCharge", false)}
-          >
-            Gravity only
-          </button>
+          {Object.entries(CLASSICAL_TYPES).map(([key, type]) => (
+            <button
+              key={key}
+              type="button"
+              className={settings.chargeTypes[key] ? "active" : ""}
+              onClick={() => updateNested("chargeTypes", key, !settings.chargeTypes[key])}
+            >
+              <span className="dot" style={{ background: type.color }} />
+              {type.label}
+            </button>
+          ))}
         </div>
-        {settings.useCharge && (
-          <small className="hint">
-            Real ratio kₑe²/(G·mₚ²) ≈ {ELECTRIC_TO_GRAVITY.toExponential(2)}: with charges
-            present, gravity is far too weak to see, exactly as in nature.
-          </small>
-        )}
+        {selectedTypes === 0 && <small className="hint">Pick at least one charge type.</small>}
+        <small className="hint">
+          Gravity is included at its real strength, kₑe²/(G·mₚ²) ≈{" "}
+          {ELECTRIC_TO_GRAVITY.toExponential(2)} times weaker than the electric force, so it has no
+          visible effect here. For gravity, see the Gravity tab.
+        </small>
       </div>
-
-      {settings.useCharge && (
-        <div className="field">
-          <span>Charge types to include</span>
-          <div className="toggle-group">
-            {Object.entries(CLASSICAL_TYPES).map(([key, type]) => (
-              <button
-                key={key}
-                type="button"
-                className={settings.chargeTypes[key] ? "active" : ""}
-                onClick={() => updateNested("chargeTypes", key, !settings.chargeTypes[key])}
-              >
-                <span className="dot" style={{ background: type.color }} />
-                {type.label}
-              </button>
-            ))}
-          </div>
-          {selectedTypes === 0 && <small className="hint">Pick at least one charge type.</small>}
-        </div>
-      )}
 
       {types.length > 0 && (
         <div className="field">
           <span className="field-row">
             Particle masses
-            {settings.useCharge && (
-              <button
-                type="button"
-                className="link"
-                disabled={realMasses}
-                onClick={() => {
-                  updateNested("masses", "positive", REAL_MASS_RATIO);
-                  updateNested("masses", "negative", 1);
-                  updateNested("masses", "neutral", 1838.68);
-                }}
-              >
-                {realMasses ? "real masses ✓" : "use real masses"}
-              </button>
-            )}
+            <button
+              type="button"
+              className="link"
+              disabled={realMasses}
+              onClick={() => {
+                updateNested("masses", "positive", REAL_MASS_RATIO);
+                updateNested("masses", "negative", 1);
+                updateNested("masses", "neutral", 1838.68);
+              }}
+            >
+              {realMasses ? "real masses ✓" : "use real masses"}
+            </button>
           </span>
           {types.map((key) => (
             <LogSlider
@@ -443,7 +465,7 @@ function ClassicalSetup({ settings, update, updateNested, selectedTypes }) {
       )}
 
       <Slider
-        label={settings.useCharge ? "Particle size ε" : "Particle radius"}
+        label="Particle size ε"
         min={0.25}
         max={8}
         step={0.25}
@@ -451,13 +473,11 @@ function ClassicalSetup({ settings, update, updateNested, selectedTypes }) {
         onChange={(v) => update("particleRadius", v)}
         format={(v) => `${v} px`}
       />
-      {settings.useCharge && (
-        <small className="hint">
-          Charges are points whose force is smoothed inside ε; neutral particles are hard disks
-          of this radius. ε is the only thing that stops a classical atom from collapsing, so its
-          deepest binding is kₑe²/ε ≈ {(13.6 / settings.particleRadius).toFixed(1)} eV.
-        </small>
-      )}
+      <small className="hint">
+        Charges are points whose force is smoothed inside ε; neutral particles are hard disks of
+        this radius. ε is the only thing that stops a classical atom from collapsing, so its deepest
+        binding is kₑe²/ε ≈ {(13.6 / settings.particleRadius).toFixed(1)} eV.
+      </small>
       {packing > 0.5 && (
         <small className="hint">
           The box is {Math.round(packing * 100)}% full: some particles may start overlapping.
@@ -472,16 +492,6 @@ function ClassicalSetup({ settings, update, updateNested, selectedTypes }) {
         onChange={(v) => update("temperature", v)}
         format={formatTemperature}
       />
-      {!settings.useCharge && (
-        <Slider
-          label="Gravity strength (G)"
-          min={0}
-          max={5}
-          step={0.5}
-          value={settings.forceStrength}
-          onChange={(v) => update("forceStrength", v)}
-        />
-      )}
     </>
   );
 }
@@ -497,8 +507,8 @@ function AtomicSetup({ settings, update }) {
         onChange={(v) => update("numberOfNuclei", v)}
       />
       <small className="hint">
-        Levels n = 1…{nmax} fit at this density; larger orbits would overlap the neighbours,
-        so they merge into the continuum.
+        Levels n = 1…{nmax} fit at this density; larger orbits would overlap the neighbours, so they
+        merge into the continuum.
       </small>
 
       <div className="field">
@@ -530,8 +540,8 @@ function AtomicSetup({ settings, update }) {
         format={formatTemperature}
       />
       <small className="hint">
-        Ionizing hydrogen takes 13.6 eV, so atoms only excite in a hot gas (a few eV is
-        already tens of thousands of kelvin).
+        Ionizing hydrogen takes 13.6 eV, so atoms only excite in a hot gas (a few eV is already tens
+        of thousands of kelvin).
       </small>
 
       <div className="field">
@@ -557,7 +567,104 @@ function AtomicSetup({ settings, update }) {
   );
 }
 
+function GravitySetup({ settings, update }) {
+  const exaggeration = Math.round(settings.starSize * STAR_EXAGGERATION);
+  return (
+    <>
+      <NumberField
+        label={`Number of stars (max ${MAX_STARS.toLocaleString()})`}
+        value={settings.numberOfStars}
+        max={MAX_STARS}
+        onChange={(v) => update("numberOfStars", v)}
+      />
+
+      <div className="field">
+        <span>Starting structure</span>
+        <div className="toggle-group">
+          {Object.entries(STRUCTURES).map(([key, s]) => (
+            <button
+              key={key}
+              type="button"
+              className={settings.structure === key ? "active" : ""}
+              onClick={() => {
+                update("structure", key);
+                update("virial", s.virial);
+              }}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <small className="hint">
+          {settings.structure === "collapse"
+            ? "A cold, uniform disc of stars falls in on itself, bounces and settles into a cluster (violent relaxation)."
+            : settings.structure === "clumps"
+              ? "Small star clumps fall together and merge into one bigger system, the way galaxy nuclei and massive clusters are thought to build up."
+              : "A cluster that starts close to equilibrium. Watch it slowly evolve: the core contracts, the heavy stars sink and the halo expands."}
+        </small>
+      </div>
+
+      <Slider
+        label="Initial virial ratio 2K/|W|"
+        min={0}
+        max={1.5}
+        step={0.05}
+        value={settings.virial}
+        onChange={(v) => update("virial", v)}
+        format={(v) => `${v.toFixed(2)}${v === 1 ? " (equilibrium)" : v < 0.3 ? " (cold)" : ""}`}
+      />
+      <Slider
+        label="Rotation"
+        min={0}
+        max={0.9}
+        step={0.05}
+        value={settings.spin}
+        onChange={(v) => update("spin", v)}
+        format={(v) => (v === 0 ? "none" : `${Math.round(v * 100)}% of circular speed`)}
+      />
+
+      <Choice
+        label="Star masses"
+        options={MASS_FUNCTIONS}
+        value={settings.masses}
+        onChange={(v) => update("masses", v)}
+        hint="Salpeter: mostly light stars and a few heavy ones, as in real clusters. Needed to see mass segregation."
+      />
+
+      <LogSlider
+        label="Star size"
+        min={0.0001}
+        max={0.1}
+        value={settings.starSize}
+        onChange={(v) => update("starSize", v)}
+        format={() => `~${exaggeration.toLocaleString()}× real`}
+      />
+      <small className="hint">
+        Real stars almost never collide. Bigger stars collide (and merge) more often.
+      </small>
+    </>
+  );
+}
+
 function Legend({ mode, nmax, settings }) {
+  if (mode === "gravity") {
+    const toCss = (m) =>
+      `rgb(${starColor(m)
+        .map((c) => Math.round(c * 255))
+        .join(",")})`;
+    return (
+      <div className="legend" aria-label="Legend">
+        <span>star colour by mass:</span>
+        {[0.3, 1, 3, 10].map((m) => (
+          <span key={m}>
+            <span className="dot" style={{ background: toCss(m) }} />
+            {m} M☉
+          </span>
+        ))}
+        <span className="hint">(drawn larger than their collision size · view: 8 × 6 pc)</span>
+      </div>
+    );
+  }
   if (mode === "atomic") {
     return (
       <div className="legend" aria-label="Legend">
@@ -601,39 +708,53 @@ function Limits({ mode, charts, settings, running }) {
       <h2>What this model gets wrong</h2>
       {mode === "classical" ? (
         <ul>
-          {settings.useCharge ? (
-            <>
-              <li>
-                <strong>No natural atom size.</strong> Electron–proton pairs bind at any distance
-                and any energy (see “Bound pairs”). The deepest binding is set only by the
-                particle size ε you chose.
-                {running && pairs?.strongestEV != null && (
-                  <span className="live">
-                    {" "}
-                    Now: {(-pairs.strongestEV).toFixed(1)} eV (Bohr's hydrogen: 13.6 eV).
-                  </span>
-                )}
-              </li>
-              <li>
-                <strong>Collapse.</strong> Shrink ε and the binding grows without limit:
-                classical matter made of point charges is unstable.
-              </li>
-              <li>
-                <strong>Radiation.</strong> With radiation on, orbiting electrons radiate
-                continuously and spiral in. Real atoms have a stable ground state and emit sharp
-                lines.
-              </li>
-              <li>
-                <strong>Ever-smaller time steps.</strong> Tighter orbits are faster, so the run
-                slows down (“slow motion”) instead of losing accuracy.
-              </li>
-            </>
-          ) : (
-            <li>
-              Gravity-only mode has no charges, so none of the atomic problems show up here.
-              Switch to “Gravity + electric”.
-            </li>
-          )}
+          <li>
+            <strong>No natural atom size.</strong> Electron–proton pairs bind at any distance and
+            any energy (see “Bound pairs”). The deepest binding is set only by the particle size ε
+            you chose.
+            {running && pairs?.strongestEV != null && (
+              <span className="live">
+                {" "}
+                Now: {(-pairs.strongestEV).toFixed(1)} eV (Bohr's hydrogen: 13.6 eV).
+              </span>
+            )}
+          </li>
+          <li>
+            <strong>Collapse.</strong> Shrink ε and the binding grows without limit: classical
+            matter made of point charges is unstable.
+          </li>
+          <li>
+            <strong>Radiation.</strong> With radiation on, orbiting electrons radiate continuously
+            and spiral in. Real atoms have a stable ground state and emit sharp lines.
+          </li>
+          <li>
+            <strong>Ever-smaller time steps.</strong> Tighter orbits are faster, so the run slows
+            down (“slow motion”) instead of losing accuracy.
+          </li>
+        </ul>
+      ) : mode === "gravity" ? (
+        <ul>
+          <li>
+            <strong>No relativity, so no black holes.</strong> Mergers make ever bigger stars;
+            nothing collapses further.
+          </li>
+          <li>
+            <strong>Softened gravity.</strong> Forces are smoothed inside 0.01 pc, so very tight
+            binaries are not followed exactly.
+          </li>
+          <li>
+            <strong>A 2D world.</strong> A flat disc of stars with 3D gravity: it relaxes faster and
+            collides more often than a real, round cluster.
+          </li>
+          <li>
+            <strong>Giant stars.</strong> Stars are drawn and collide at ~
+            {Math.round((settings.starSize || 0.0005) * STAR_EXAGGERATION).toLocaleString()}× their
+            real size; real stellar collisions are too rare to see.
+          </li>
+          <li>
+            <strong>Few stars.</strong> Real globular clusters have 10⁵–10⁶ stars; here each run has
+            at most 10⁴. No gas, no stellar evolution, no galactic tides.
+          </li>
         </ul>
       ) : (
         <ul>

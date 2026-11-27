@@ -397,3 +397,18 @@ fieldset:disabled {
   font-size: 0.76rem;
   line-height: 1.35;
 }
+
+.swatch-label {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 10px;
+  white-space: nowrap;
+}
+
+.swatch {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 4px;
+  border-radius: 2px;
+}

@@ -4,7 +4,7 @@
 // (lib/diagnostics.js) a few times per second.
 
 import { useEffect, useRef, useState } from "react";
-import { SPECIES } from "../lib/diagnostics";
+import { SPECIES, starColor } from "../lib/diagnostics";
 import {
   KELVIN_PER_EV,
   LEVEL_COLORS,
@@ -53,7 +53,7 @@ function useCanvas(draw, deps) {
   return ref;
 }
 
-const PAD = { left: 34, right: 8, top: 8, bottom: 26 };
+const PAD = { left: 42, right: 8, top: 8, bottom: 26 };
 
 function frame(ctx, w, h, { xLabel, yLabel, xTicks = [], xMax, xMin = 0 }) {
   const pw = w - PAD.left - PAD.right;
@@ -117,7 +117,7 @@ function EnergyChart({ data, color }) {
       // 2D Maxwell–Boltzmann: P(E) dE = (1/kT) e^(−E/kT) dE.
       const expected = Array.from(
         { length: bins },
-        (_, b) => count * (Math.exp(-(b * binWidth) / kT) - Math.exp(-((b + 1) * binWidth) / kT))
+        (_, b) => count * (Math.exp(-(b * binWidth) / kT) - Math.exp(-((b + 1) * binWidth) / kT)),
       );
       const sy = logScale(ph, [...counts, ...expected]);
       ctx.fillStyle = color;
@@ -147,7 +147,7 @@ function EnergyChart({ data, color }) {
       ctx.setLineDash([]);
       void pw;
     },
-    [data, color]
+    [data, color],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
@@ -181,7 +181,7 @@ function PhaseChart({ data, color }) {
       for (let i = 0; i < px.length; i++) ctx.fillRect(sx(px[i]) - 1, sy(pv[i]) - 1, 2, 2);
       ctx.globalAlpha = 1;
     },
-    [data, color]
+    [data, color],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
@@ -194,7 +194,9 @@ function LevelsChart({ levels, ions, kT }) {
       const { ph } = frame(ctx, w, h, { xLabel: "Bohr level n", xMax: 1 });
       const slot = (w - PAD.left - PAD.right) / nmax;
       const weights = levels.map((_, n) =>
-        n === 0 || kT <= 0 ? 0 : levelDegeneracy(n) * Math.exp(RYDBERG_EV / (n * n) / kT - RYDBERG_EV / kT)
+        n === 0 || kT <= 0
+          ? 0
+          : levelDegeneracy(n) * Math.exp(RYDBERG_EV / (n * n) / kT - RYDBERG_EV / kT),
       );
       const wsum = weights.reduce((s, v) => s + v, 0) || 1;
       const fractions = levels.map((v) => (bound ? v / bound : 0));
@@ -222,7 +224,7 @@ function LevelsChart({ levels, ions, kT }) {
       ctx.fillText("0%", PAD.left - 4, PAD.top + ph);
       void ions;
     },
-    [levels, ions, kT]
+    [levels, ions, kT],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
@@ -264,7 +266,7 @@ function PairsChart({ pairs }) {
       }
       ctx.setLineDash([]);
     },
-    [pairs]
+    [pairs],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
@@ -308,12 +310,299 @@ function SpectrumChart({ spectrum }) {
         }
       }
     },
-    [spectrum]
+    [spectrum],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
 
+// ---------------------------------------------------------------- stars
+
+const LAGRANGE = [
+  { key: "r10", label: "10% of mass (core)", color: "#ffcc66" },
+  { key: "r50", label: "50% (half-mass)", color: "#64d2ff" },
+  { key: "r90", label: "90% (halo)", color: "#bf5af2" },
+];
+
+function logAxis(ctx, ph, min, max, sy, label) {
+  ctx.fillStyle = AXIS;
+  ctx.textAlign = "right";
+  for (let e = Math.ceil(Math.log10(min)); e <= Math.floor(Math.log10(max)); e++) {
+    const y = sy(10 ** e);
+    ctx.strokeStyle = GRID;
+    ctx.beginPath();
+    ctx.moveTo(PAD.left, y + 0.5);
+    ctx.lineTo(PAD.left + 4, y + 0.5);
+    ctx.stroke();
+    ctx.fillText(e === 0 ? "1" : `10${superscript(e)}`, PAD.left - 3, y + 4);
+  }
+  void ph;
+  void label;
+}
+
+const superscript = (e) =>
+  String(e)
+    .split("")
+    .map((c) => "⁻⁰¹²³⁴⁵⁶⁷⁸⁹"["-0123456789".indexOf(c)])
+    .join("");
+
+function ProfileChart({ profile, halfMass }) {
+  const ref = useCanvas(
+    (ctx, w, h) => {
+      const { values, minPc, maxPc } = profile;
+      const bins = values.length;
+      const xMin = Math.log10(minPc);
+      const xMax = Math.log10(maxPc);
+      const { ph, sx } = frame(ctx, w, h, {
+        xLabel: "radius (pc), log",
+        yLabel: "Σ (M☉/pc²), log",
+        xTicks: [],
+        xMin,
+        xMax,
+      });
+      ctx.fillStyle = AXIS;
+      ctx.textAlign = "center";
+      for (let e = Math.ceil(xMin); e <= xMax; e++) {
+        ctx.fillText(e === 0 ? "1" : `10${superscript(e)}`, sx(e), PAD.top + ph + 12);
+      }
+      const positive = Array.from(values).filter((v) => v > 0);
+      if (!positive.length) return;
+      const yMax = Math.max(...positive) * 2;
+      const yMin = Math.max(Math.min(...positive) / 2, yMax / 1e7);
+      const sy = (v) =>
+        PAD.top +
+        ph * (1 - (Math.log10(v) - Math.log10(yMin)) / (Math.log10(yMax) - Math.log10(yMin)));
+      logAxis(ctx, ph, yMin, yMax, sy);
+      if (halfMass > 0) {
+        const x = sx(Math.log10(halfMass));
+        ctx.strokeStyle = "#64d2ff";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, PAD.top);
+        ctx.lineTo(x + 0.5, PAD.top + ph);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#64d2ff";
+        ctx.textAlign = "left";
+        ctx.fillText("half-mass", x + 3, PAD.top + 9);
+      }
+      ctx.strokeStyle = "#ffcc66";
+      ctx.fillStyle = "#ffcc66";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      let started = false;
+      for (let b = 0; b < bins; b++) {
+        if (values[b] <= 0) continue;
+        const r = xMin + ((b + 0.5) / bins) * (xMax - xMin);
+        const px = sx(r);
+        const py = sy(values[b]);
+        if (!started) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+        started = true;
+        ctx.fillRect(px - 1.5, py - 1.5, 3, 3);
+      }
+      ctx.stroke();
+    },
+    [profile, halfMass],
+  );
+  return <canvas ref={ref} className="chart-canvas" />;
+}
+
+function HistoryChart({ history, series, yLabel, log, reference }) {
+  const ref = useCanvas(
+    (ctx, w, h) => {
+      const tMax = Math.max(1, history[history.length - 1]?.t || 1);
+      const { ph, sx } = frame(ctx, w, h, {
+        xLabel: "time (initial crossing times)",
+        yLabel,
+        xTicks: niceTicks(tMax),
+        xMax: tMax,
+      });
+      const values = history.flatMap((p) => series.map((s) => p[s.key])).filter((v) => v > 0);
+      if (!values.length) return;
+      let yMin = log ? Math.min(...values) / 1.5 : 0;
+      let yMax = log ? Math.max(...values) * 1.5 : Math.max(...values, reference || 0) * 1.15;
+      if (log && yMax / yMin < 10) {
+        const mid = Math.sqrt(yMax * yMin);
+        yMin = mid / 3.2;
+        yMax = mid * 3.2;
+      }
+      const sy = log
+        ? (v) =>
+            PAD.top +
+            ph * (1 - (Math.log10(v) - Math.log10(yMin)) / (Math.log10(yMax) - Math.log10(yMin)))
+        : (v) => PAD.top + ph * (1 - v / yMax);
+      if (log) logAxis(ctx, ph, yMin, yMax, sy);
+      else {
+        ctx.fillStyle = AXIS;
+        ctx.textAlign = "right";
+        for (const t of niceTicks(yMax, 3)) ctx.fillText(formatTick(t), PAD.left - 3, sy(t) + 4);
+      }
+      if (reference != null) {
+        ctx.strokeStyle = MODEL;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(PAD.left, sy(reference) + 0.5);
+        ctx.lineTo(w - PAD.right, sy(reference) + 0.5);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.lineWidth = 1.5;
+      for (const s of series) {
+        ctx.strokeStyle = s.color;
+        ctx.beginPath();
+        let started = false;
+        for (const p of history) {
+          const v = p[s.key];
+          if (!(v > 0)) continue;
+          if (!started) ctx.moveTo(sx(p.t), sy(v));
+          else ctx.lineTo(sx(p.t), sy(v));
+          started = true;
+        }
+        ctx.stroke();
+      }
+    },
+    [history, series, yLabel, log, reference],
+  );
+  return <canvas ref={ref} className="chart-canvas" />;
+}
+
+function RadialPhaseChart({ phase }) {
+  const ref = useCanvas(
+    (ctx, w, h) => {
+      const { r, v, m } = phase;
+      let rMax = 0;
+      let vMax = 0;
+      for (let i = 0; i < r.length; i++) {
+        rMax = Math.max(rMax, r[i]);
+        vMax = Math.max(vMax, Math.abs(v[i]));
+      }
+      rMax = Math.min(rMax, 6) || 1;
+      vMax = vMax || 1;
+      const { ph, sx } = frame(ctx, w, h, {
+        xLabel: "distance from centre (pc)",
+        yLabel: "radial velocity",
+        xTicks: niceTicks(rMax),
+        xMax: rMax,
+      });
+      const sy = (val) => PAD.top + ph / 2 - (val / vMax) * (ph / 2) * 0.95;
+      ctx.strokeStyle = GRID;
+      ctx.beginPath();
+      ctx.moveTo(PAD.left, sy(0) + 0.5);
+      ctx.lineTo(w - PAD.right, sy(0) + 0.5);
+      ctx.stroke();
+      ctx.fillStyle = AXIS;
+      ctx.textAlign = "right";
+      ctx.fillText("out", PAD.left - 3, PAD.top + 10);
+      ctx.fillText("in", PAD.left - 3, PAD.top + ph);
+      ctx.globalAlpha = 0.75;
+      for (let i = 0; i < r.length; i++) {
+        if (r[i] > rMax) continue;
+        const c = starColor(m[i]);
+        ctx.fillStyle = `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
+        const size = m[i] > 3 ? 3 : 2;
+        ctx.fillRect(sx(r[i]) - size / 2, sy(v[i]) - size / 2, size, size);
+      }
+      ctx.globalAlpha = 1;
+    },
+    [phase],
+  );
+  return <canvas ref={ref} className="chart-canvas" />;
+}
+
+function GravityCharts({ charts }) {
+  if (!charts) {
+    return (
+      <aside className="charts">
+        <section className="panel">
+          <h2>Cluster structure</h2>
+          <p className="hint">
+            Charts of the whole cluster appear here once the simulation starts: density profile, how
+            the core and halo grow or shrink, the virial ratio and radial phase space.
+          </p>
+        </section>
+      </aside>
+    );
+  }
+  const { history, lagrange } = charts;
+  return (
+    <aside className="charts">
+      <section className="panel">
+        <div className="chart-header">
+          <h2>Cluster structure</h2>
+        </div>
+
+        <figure className="chart">
+          <figcaption>
+            <strong>Density profile</strong>
+            <span>r½ = {lagrange[1].toFixed(2)} pc</span>
+          </figcaption>
+          <ProfileChart profile={charts.profile} halfMass={lagrange[1]} />
+          <p className="chart-note">
+            Surface density around the centre of mass. A relaxed cluster has a flat, dense core and
+            a halo that falls off as a power law.
+          </p>
+        </figure>
+
+        <figure className="chart">
+          <figcaption>
+            <strong>Core and halo over time</strong>
+          </figcaption>
+          <HistoryChart history={history} series={LAGRANGE} yLabel="radius (pc), log" log />
+          <p className="chart-note">
+            {LAGRANGE.map((s) => (
+              <span key={s.key} className="swatch-label">
+                <span className="swatch" style={{ background: s.color }} />
+                {s.label}
+              </span>
+            ))}
+            <br />
+            Radii holding that share of the mass. The core shrinking while the halo grows is
+            gravothermal evolution, which leads towards core collapse.
+          </p>
+        </figure>
+
+        <figure className="chart">
+          <figcaption>
+            <strong>Virial ratio 2K/|W|</strong>
+            <span>{charts.virial.toFixed(2)}</span>
+          </figcaption>
+          <HistoryChart
+            history={history}
+            series={[{ key: "q", color: "#ffcc66" }]}
+            yLabel="2K/|W|"
+            reference={1}
+          />
+          <p className="chart-note">
+            Kinetic vs potential energy. It swings while the system collapses and settles at 1
+            (dashed) once it has relaxed into equilibrium.
+          </p>
+        </figure>
+
+        <figure className="chart">
+          <figcaption>
+            <strong>Radial phase space</strong>
+            <span>
+              core stars {charts.coreMeanMass.toFixed(2)} M☉ vs all {charts.meanMass.toFixed(2)} M☉
+            </span>
+          </figcaption>
+          <RadialPhaseChart phase={charts.phase} />
+          <p className="chart-note">
+            Each dot is a star, coloured by mass. During a collapse it winds into spirals (phase
+            mixing). Heavy stars gathering near r = 0 is mass segregation: core stars weigh more on
+            average.
+          </p>
+        </figure>
+      </section>
+    </aside>
+  );
+}
+
 export default function Charts({ mode, charts, radiationOn, running }) {
+  if (mode === "gravity") return <GravityCharts charts={charts} />;
+  return <SpeciesCharts mode={mode} charts={charts} radiationOn={radiationOn} running={running} />;
+}
+
+function SpeciesCharts({ mode, charts, radiationOn, running }) {
   const speciesList = SPECIES[mode];
   const present = speciesList.filter((s) => charts?.species?.[s.key]);
   const [selected, setSelected] = useState(null);
@@ -327,8 +616,8 @@ export default function Charts({ mode, charts, radiationOn, running }) {
           <h2>Ensemble</h2>
           <p className="hint">
             Charts of the whole ensemble appear here once the simulation starts: energy
-            distribution, phase space, {mode === "atomic" ? "level populations" : "bound pairs"}{" "}
-            and the emitted spectrum.
+            distribution, phase space, {mode === "atomic" ? "level populations" : "bound pairs"} and
+            the emitted spectrum.
           </p>
         </section>
       </aside>
@@ -368,8 +657,8 @@ export default function Charts({ mode, charts, radiationOn, running }) {
           </figcaption>
           <EnergyChart data={data} color={current?.color} />
           <p className="chart-note">
-            Bars: measured. Dashed: Maxwell–Boltzmann at the measured temperature (in 2D,
-            a straight line on this log scale).
+            Bars: measured. Dashed: Maxwell–Boltzmann at the measured temperature (in 2D, a straight
+            line on this log scale).
           </p>
           {present.length > 1 && (
             <p className="chart-note">
@@ -395,13 +684,18 @@ export default function Charts({ mode, charts, radiationOn, running }) {
             <figcaption>
               <strong>Atomic levels</strong>
               <span>
-                ionized {Math.round((100 * charts.ions) / Math.max(1, charts.ions + charts.levels.reduce((s, v) => s + v, 0)))}%
+                ionized{" "}
+                {Math.round(
+                  (100 * charts.ions) /
+                    Math.max(1, charts.ions + charts.levels.reduce((s, v) => s + v, 0)),
+                )}
+                %
               </span>
             </figcaption>
             <LevelsChart levels={charts.levels} ions={charts.ions} kT={charts.kT} />
             <p className="chart-note">
-              Bars: share of atoms in each level. White ticks: Boltzmann, 2n²·e^(−Eₙ/kT), at
-              the measured temperature.
+              Bars: share of atoms in each level. White ticks: Boltzmann, 2n²·e^(−Eₙ/kT), at the
+              measured temperature.
             </p>
           </figure>
         )}
@@ -415,8 +709,8 @@ export default function Charts({ mode, charts, radiationOn, running }) {
             <PairsChart pairs={charts.pairs} />
             <p className="chart-note">
               Classical "atoms" take any binding energy, all the way to the limit set by the
-              particle size ε ({(-charts.pairs.minEV).toFixed(1)} eV now). Dashed: the only
-              values Bohr allows.
+              particle size ε ({(-charts.pairs.minEV).toFixed(1)} eV now). Dashed: the only values
+              Bohr allows.
             </p>
           </figure>
         )}

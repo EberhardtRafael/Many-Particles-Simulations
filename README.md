@@ -1,14 +1,15 @@
 # Molecule Collisions
 
-A 2D simulation of colliding charged particles, in two tabs that tell one story:
-why atoms need quantization.
+A 2D simulation of colliding particles in three tabs. The first two tell one
+story, why atoms need quantization; the third is pure Newtonian gravity: star
+clusters forming.
 
 ## Classical
 
 Point charges with Coulomb forces (plus gravity, at the real ratio
-ke·e² / (G·mp²) ≈ 1.24 × 10³⁶, so it's invisible whenever charges are present),
-or a gravity-only mode. Electrons and protons bind into classical "atoms",
-which run into all of classical physics' problems:
+ke·e² / (G·mp²) ≈ 1.24 × 10³⁶, so it's invisible whenever charges are present).
+Electrons and protons bind into classical "atoms", which run into all of
+classical physics' problems:
 
 - **No natural size.** Bound pairs take any binding energy. The deepest one is
   set only by the arbitrary particle size ε (ke·e²/ε). Shrink ε and it grows
@@ -37,6 +38,25 @@ energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
   statistical transition rules, emission rates borrowed from quantum mechanics,
   and a 2D world.
 
+## Gravity (stars)
+
+Newtonian gravity only, no relativity (so no black holes), in physical units
+(1 px = 0.01 pc, masses in M☉, time in Myr). Start from a cold collapse, merging
+clumps (hierarchical build-up of a nucleus) or an equilibrium cluster, with
+equal masses or a Salpeter mass function, and optional rotation. There are no
+walls, so stars can escape. Colliding stars merge: mass and momentum are
+conserved, and the collision energy becomes heat inside the merged star,
+booked exactly so total energy stays checkable. Side charts:
+
+- the surface density profile (core plus power-law halo);
+- Lagrangian radii over time (core collapse, halo expansion);
+- the virial ratio 2K/|W| (settles at 1 after violent relaxation);
+- radial phase space coloured by mass (phase mixing, mass segregation).
+
+Its limits: softened gravity (0.01 pc), a flat 2D disc with 3D gravity, stars
+hundreds of times larger than real so collisions can happen at all, and at most
+10⁴ stars.
+
 ## Measurements
 
 Temperature is measured from the ensemble (⟨KE⟩ relative to the local flow),
@@ -54,7 +74,9 @@ measures only the integrator.
 ## Numerics and performance
 
 - **Velocity Verlet** with multiple time stepping (impulse r-RESPA). The force
-  step uses the N-body criterion h = η·√(ε/|a|) plus a travel limit.
+  step uses the N-body criterion h = η·√(ε/|a|) plus a travel limit, and is
+  re-evaluated before every step. Contact events (mergers) synchronize the
+  half-step velocities to the contact instant before booking energy.
 - **Slow motion.** When a frame would need too many steps or more than 30 ms of
   physics, it advances less simulated time instead of losing accuracy, and the
   UI says so.
@@ -88,6 +110,6 @@ Then open http://localhost:3000.
 - `lib/renderer.js`: WebGL point-sprite renderer
 - `lib/diagnostics.js`: temperatures, histograms, phase space, bound pairs
 - `lib/physics.js`: units, constants, Bohr levels, emission rates
-- `lib/setup.js`: initial conditions
+- `lib/setup.js`: initial conditions (charges, hydrogen, star clusters)
 
 The original Create React App version is kept on the `backup/original-cra` branch.
