@@ -90,6 +90,14 @@ fixed dark matter halo (the NFW profile, 10¹² M☉ like the Milky Way's).
   star formation in cold dense gas, and supernova feedback. Start from a gas
   disc, or from a hot rotating gas cloud that cools into a disc and forms its
   own stars. A chart shows the star formation rate.
+- **Stellar populations:** star particles are coloured by age (young blue-white
+  to old orange-red), with an old bulge and a faint stellar halo from the
+  start; young populations light up the gas around them (pink HII regions)
+  and their supernovae flash and heat the gas over 3–40 Myr. Gas is drawn as
+  soft glows that add up where it is dense.
+- **Black hole seeds:** with no black hole at the start, a 10⁶ M☉ seed forms
+  when a dense starburst crowds young stars into the centre (as in the
+  forming galaxy), then grows by draining gas at up to the Eddington rate.
 - **Active nucleus** (`lib/agn.js`): a central black hole feeds on gas at the
   Bondi rate, capped at the Eddington limit, shines with 10% of the swallowed
   mass-energy (with jets drawn when bright), and heats the gas around it,

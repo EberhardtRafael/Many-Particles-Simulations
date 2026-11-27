@@ -116,7 +116,7 @@ const GALAXY_DEFAULTS = {
   discMass: 5, // 10¹⁰ M☉
   darkMatter: true,
   gas: "disc",
-  blackHole: "massive",
+  blackHole: "none",
   accuracy: "balanced",
 };
 const DEFAULTS = {
@@ -170,6 +170,8 @@ export default function Simulation() {
   const [chartsOpen, setChartsOpen] = useState(false);
   const isPhone = useMediaQuery(PHONE_QUERY);
   const [zoom, setZoom] = useState(1);
+  // Short notices about events in the run (e.g. a black hole seed forming).
+  const [notice, setNotice] = useState(null);
   // Maximized: the canvas fills the whole screen (browser fullscreen when
   // allowed), with the charts floating over it, nearly transparent.
   const [maximized, setMaximized] = useState(false);
@@ -503,6 +505,14 @@ export default function Simulation() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, settingsKey, phase, backend]);
 
+  const seeds = stats.events?.seed || 0;
+  useEffect(() => {
+    if (!seeds) return;
+    setNotice("A black hole seed formed in the central starburst. Watch it feed and grow.");
+    const t = setTimeout(() => setNotice(null), 7000);
+    return () => clearTimeout(t);
+  }, [seeds]);
+
   const selectedTypes = Object.values(settings.chargeTypes || {}).filter(Boolean).length;
   const canStart =
     !!backend &&
@@ -643,6 +653,11 @@ export default function Simulation() {
         <div className="canvas-holder">
           {/* The canvas is inserted here imperatively (see the effect above). */}
           <div ref={stageRef} className="canvas-slot" />
+          {notice && !isSetup && (
+            <div className="notice" role="status">
+              {notice}
+            </div>
+          )}
           {isSetup && backend && (
             <div className="intro-card">
               <strong>{MODES[mode].intro.title}</strong>
@@ -1157,7 +1172,7 @@ function GalaxySetup({ settings, update }) {
       <Select
         label="Central black hole"
         options={{
-          none: { label: "None" },
+          none: { label: "None (one may form)" },
           seed: { label: "A seed of 10⁶ M☉" },
           massive: { label: "Supermassive: 10⁸ M☉" },
         }}
@@ -1166,7 +1181,9 @@ function GalaxySetup({ settings, update }) {
         hint={
           settings.gas === "none"
             ? "With no gas it can only pull: black holes grow and shine by swallowing gas."
-            : "It swallows gas that falls near it, shines (an active galactic nucleus, with jets when bright) and heats the gas around it, which can shut down star formation in the centre."
+            : settings.blackHole === "none"
+              ? "None at the start, but if a dense starburst crowds young stars into the centre, a 10⁶ M☉ seed forms there (as dense young star clusters are thought to make them), then grows by swallowing gas."
+              : "It swallows gas that falls near it, shines (an active galactic nucleus, with jets when bright) and heats the gas around it, which can shut down star formation in the centre."
         }
       />
       <Select
@@ -1298,15 +1315,31 @@ function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false }) {
           </span>
         ) : (
           <>
-            <span>
-              <span className="dot" style={{ background: "rgb(255,230,191)" }} />
-              stars
+            <span
+              className="legend-ages"
+              title="Star particles are whole populations, coloured by age"
+            >
+              stars:
+              <span className="dot" style={{ background: "rgb(166,204,255)" }} />
+              young
+              <span className="dot" style={{ background: "rgb(255,237,199)" }} />
+              middle-aged
+              <span className="dot" style={{ background: "rgb(255,153,102)" }} />
+              old
             </span>
-            <span>
-              <span className="dot" style={{ background: "rgb(153,191,255)" }} />
-              young stars
-            </span>
-            {settings.blackHole && settings.blackHole !== "none" && (
+            {settings.gas && settings.gas !== "none" && (
+              <span className="legend-ages" title="Gas glows: brighter where it is denser">
+                gas:
+                <span className="dot glow" style={{ background: "rgb(115,153,217)" }} />
+                cold
+                <span className="dot glow" style={{ background: "rgb(255,89,153)" }} />
+                lit by young stars
+                <span className="dot glow" style={{ background: "rgb(179,153,255)" }} />
+                hot
+              </span>
+            )}
+            {((settings.blackHole && settings.blackHole !== "none") ||
+              (settings.gas && settings.gas !== "none")) && (
               <span>
                 <span
                   className="dot"
@@ -1315,24 +1348,8 @@ function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false }) {
                     boxShadow: "0 0 6px 2px rgba(255,220,170,0.7)",
                   }}
                 />
-                black hole (glows when feeding)
+                black hole · supernovae flash
               </span>
-            )}
-            {settings.gas && settings.gas !== "none" && (
-              <>
-                <span>
-                  <span className="dot" style={{ background: "rgb(255,102,140)" }} />
-                  cold gas
-                </span>
-                <span>
-                  <span className="dot" style={{ background: "rgb(255,158,77)" }} />
-                  warm
-                </span>
-                <span>
-                  <span className="dot" style={{ background: "rgb(191,179,255)" }} />
-                  hot gas
-                </span>
-              </>
             )}
           </>
         )}
