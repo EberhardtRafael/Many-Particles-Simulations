@@ -24,16 +24,19 @@ import { classicalTypes, maxLevelFor } from "../lib/setup";
 const MODES = {
   classical: {
     label: "Classical",
+    short: "Classical",
     summary:
       "Point charges with Coulomb forces and nothing else. Watch electrons and protons bind into “atoms” of any size and energy, and, with radiation on, spiral in. This is why quantization is needed.",
   },
   atomic: {
     label: "Semi-classical (Bohr)",
+    short: "Bohr",
     summary:
       "Hydrogen with Bohr's rule L = nħ: atoms have real sizes and energy levels, collisions excite and ionize them, and they glow at sharp spectral lines. It has its own limits, listed under “What this model gets wrong”.",
   },
   gravity: {
     label: "Gravity (stars)",
+    short: "Stars",
     summary:
       "Newtonian gravity only, no relativity. Stars fall together, relax into star clusters with a dense core and a halo, and the heavy stars sink to the centre. Colliding stars merge, and the collision energy becomes heat inside them.",
   },
@@ -108,6 +111,9 @@ export default function Simulation() {
   const [backend, setBackend] = useState(null);
   const [runInfo, setRunInfo] = useState(null); // settings of the current run
   const [error, setError] = useState(null);
+  // Drawers: setup (left) and charts (right) slide over the canvas.
+  const [setupOpen, setSetupOpen] = useState(true);
+  const [chartsOpen, setChartsOpen] = useState(false);
 
   const stageRef = useRef(null);
   const workerRef = useRef(null);
@@ -160,6 +166,17 @@ export default function Simulation() {
 
   const send = (message) => workerRef.current?.postMessage(message);
 
+  // Esc closes the drawers.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      setSetupOpen(false);
+      setChartsOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const isSetup = phase === "setup";
   const update = (key, value) =>
     setStored((s) => ({ ...s, [mode]: { ...withDefaults(settings, s[mode]), [key]: value } }));
@@ -179,6 +196,7 @@ export default function Simulation() {
     setStats(EMPTY_STATS);
     setRunInfo(null);
     setPhase("setup");
+    setSetupOpen(true);
   };
   const switchMode = (next) => {
     if (next === mode) return;
@@ -189,6 +207,10 @@ export default function Simulation() {
     send({ type: "start", mode, settings, playback });
     setRunInfo({ mode, settings });
     setPhase("running");
+    // Make room for the simulation: the setup slides away, and the charts
+    // slide in where there's space beside the canvas for them.
+    setSetupOpen(false);
+    if (window.innerWidth >= 1400) setChartsOpen(true);
   };
   const restart = () => {
     send({ type: "restart" });
@@ -242,9 +264,30 @@ export default function Simulation() {
     </div>
   );
 
+  const backendNote = backend && (
+    <p className="hint backend">
+      Forces:{" "}
+      {!isSetup && backend.gpuInUse === false
+        ? "CPU (small system)"
+        : backend.gpuForces
+          ? "GPU"
+          : "CPU (no GPU float support)"}{" "}
+      · Rendering: {backend.renderer === "webgl" ? "WebGL" : "2D canvas"}
+    </p>
+  );
+
   return (
     <div className="app">
       <header className="topbar">
+        <button
+          type="button"
+          className={setupOpen ? "drawer-toggle active" : "drawer-toggle"}
+          aria-expanded={setupOpen}
+          aria-controls="setup-drawer"
+          onClick={() => setSetupOpen((o) => !o)}
+        >
+          ⚙<span className="label"> Setup</span>
+        </button>
         <h1>Many Particles Simulation</h1>
         <div className="tabs" role="tablist" aria-label="Model">
           {Object.entries(MODES).map(([key, m]) => (
@@ -256,152 +299,166 @@ export default function Simulation() {
               className={mode === key ? "tab active" : "tab"}
               onClick={() => switchMode(key)}
             >
-              {m.label}
+              <span className="long">{m.label}</span>
+              <span className="short">{m.short}</span>
             </button>
           ))}
         </div>
+        <button
+          type="button"
+          className={chartsOpen ? "drawer-toggle active" : "drawer-toggle"}
+          aria-expanded={chartsOpen}
+          aria-controls="charts-drawer"
+          onClick={() => setChartsOpen((o) => !o)}
+        >
+          📈<span className="label"> Charts</span>
+        </button>
       </header>
 
-      <div className="workspace">
-        <aside className="sidebar">
-          <p className="mode-summary">{MODES[mode].summary}</p>
-
-          <Section title="Initial conditions" defaultOpen>
-            <fieldset disabled={!isSetup}>
-              {mode === "classical" ? (
-                <ClassicalSetup
-                  settings={settings}
-                  update={update}
-                  updateNested={updateNested}
-                  selectedTypes={selectedTypes}
-                />
-              ) : mode === "atomic" ? (
-                <AtomicSetup settings={settings} update={update} />
-              ) : (
-                <GravitySetup settings={settings} update={update} />
-              )}
-              {mode !== "gravity" && (
-                <Select
-                  label="Radiation"
-                  options={RADIATION_LEVELS}
-                  value={settings.radiation}
-                  onChange={(v) => update("radiation", v)}
-                  hint={
-                    mode === "atomic"
-                      ? "Excited atoms emit photons at hydrogen's real rates. Rates grow as 1/c³, so a smaller c shows it within seconds."
-                      : "Accelerated charges radiate (Larmor). Power grows as 1/c³, so a smaller c shows the effect within seconds."
-                  }
-                />
-              )}
-              <Select
-                label="Integration accuracy"
-                options={ACCURACY_LEVELS}
-                value={settings.accuracy}
-                onChange={(v) => update("accuracy", v)}
-                hint="Precise takes smaller time steps: lower energy error, slower."
-              />
-            </fieldset>
-          </Section>
-
-          <Section title="Playback" defaultOpen>
-            <div className="fields">
-              <Slider
-                label="Simulation speed"
-                min={0.25}
-                max={10}
-                step={0.25}
-                value={playback.speed}
-                onChange={(v) => updatePlayback("speed", v)}
-                format={(v) => `${v}×`}
-              />
-              <Slider
-                label="Max frames per second"
-                min={5}
-                max={120}
-                step={5}
-                value={playback.fps}
-                onChange={(v) => updatePlayback("fps", v)}
-              />
-            </div>
-          </Section>
-
-          <Section title="What this model gets wrong">
-            <Limits
-              mode={mode}
-              charts={stats.charts}
-              settings={activeSettings}
-              running={!isSetup}
-            />
-          </Section>
-
-          {backend && (
-            <p className="hint backend">
-              Forces:{" "}
-              {!isSetup && backend.gpuInUse === false
-                ? "CPU (small system)"
-                : backend.gpuForces
-                  ? "GPU"
-                  : "CPU (no GPU float support)"}{" "}
-              · Rendering: {backend.renderer === "webgl" ? "WebGL" : "2D canvas"}
-            </p>
+      <main
+        className="stage"
+        style={{
+          "--left": setupOpen ? "var(--drawer-left)" : "0px",
+          "--right": chartsOpen ? "var(--drawer-right)" : "0px",
+        }}
+      >
+        <div className="controls">
+          {isSetup ? (
+            <>
+              <button className="primary" onClick={start} disabled={!canStart}>
+                ▶ Start simulation
+              </button>
+              <span className="hint">Set the initial conditions in ⚙ Setup, then press Start.</span>
+            </>
+          ) : (
+            <>
+              <button className="primary" onClick={togglePause}>
+                {phase === "running" ? "⏸ Pause" : "▶ Resume"}
+              </button>
+              <button onClick={() => send({ type: "step" })} disabled={phase === "running"}>
+                ⏭ Step
+              </button>
+              <button onClick={restart}>↺ Restart</button>
+              <button onClick={reset}>⚙ New setup</button>
+            </>
           )}
-        </aside>
+        </div>
 
-        <section className="stage">
-          <div className="controls">
-            {isSetup ? (
-              <>
-                <button className="primary" onClick={start} disabled={!canStart}>
-                  ▶ Start simulation
-                </button>
-                <span className="hint">Set the initial conditions, then press Start.</span>
-              </>
+        <div className="canvas-holder" ref={stageRef} />
+
+        {error && <p className="error">{error}</p>}
+
+        <Legend
+          mode={mode}
+          nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)}
+          settings={activeSettings}
+        />
+        {statusLine}
+        {!isSetup && mode === "gravity" && stats.charts && (
+          <p className="hint events">
+            Stars {stats.charts.stars.toLocaleString()}
+            {stats.charts.outside > 0 &&
+              ` (${stats.charts.outside.toLocaleString()} beyond the view)`}{" "}
+            · mergers {stats.events.merger.toLocaleString()} · collision heat{" "}
+            {(stats.heatFraction * 100).toFixed(1)}% of the initial energy
+          </p>
+        )}
+        {!isSetup && mode === "atomic" && stats.events && (
+          <p className="hint events">
+            Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
+            {stats.events.deexcitation.toLocaleString()} · ionizations{" "}
+            {stats.events.ionization.toLocaleString()} · recombinations{" "}
+            {stats.events.recombination.toLocaleString()}
+            {radiationOn && ` · photons ${stats.events.emission.toLocaleString()}`}
+          </p>
+        )}
+      </main>
+
+      <aside
+        id="setup-drawer"
+        className={setupOpen ? "drawer left open" : "drawer left"}
+        aria-label="Setup"
+        inert={!setupOpen}
+      >
+        <p className="mode-summary">{MODES[mode].summary}</p>
+
+        <Section title="Initial conditions" defaultOpen>
+          <fieldset disabled={!isSetup}>
+            {mode === "classical" ? (
+              <ClassicalSetup
+                settings={settings}
+                update={update}
+                updateNested={updateNested}
+                selectedTypes={selectedTypes}
+              />
+            ) : mode === "atomic" ? (
+              <AtomicSetup settings={settings} update={update} />
             ) : (
-              <>
-                <button className="primary" onClick={togglePause}>
-                  {phase === "running" ? "⏸ Pause" : "▶ Resume"}
-                </button>
-                <button onClick={() => send({ type: "step" })} disabled={phase === "running"}>
-                  ⏭ Step
-                </button>
-                <button onClick={restart}>↺ Restart</button>
-                <button onClick={reset}>⚙ New setup</button>
-              </>
+              <GravitySetup settings={settings} update={update} />
             )}
+            {mode !== "gravity" && (
+              <Select
+                label="Radiation"
+                options={RADIATION_LEVELS}
+                value={settings.radiation}
+                onChange={(v) => update("radiation", v)}
+                hint={
+                  mode === "atomic"
+                    ? "Excited atoms emit photons at hydrogen's real rates. Rates grow as 1/c³, so a smaller c shows it within seconds."
+                    : "Accelerated charges radiate (Larmor). Power grows as 1/c³, so a smaller c shows the effect within seconds."
+                }
+              />
+            )}
+            <Select
+              label="Integration accuracy"
+              options={ACCURACY_LEVELS}
+              value={settings.accuracy}
+              onChange={(v) => update("accuracy", v)}
+              hint="Precise takes smaller time steps: lower energy error, slower."
+            />
+          </fieldset>
+          {!isSetup && (
+            <p className="hint">Locked while running. Press ⚙ New setup to change them.</p>
+          )}
+        </Section>
+
+        <Section title="Playback">
+          <div className="fields">
+            <Slider
+              label="Simulation speed"
+              min={0.25}
+              max={10}
+              step={0.25}
+              value={playback.speed}
+              onChange={(v) => updatePlayback("speed", v)}
+              format={(v) => `${v}×`}
+            />
+            <Slider
+              label="Max frames per second"
+              min={5}
+              max={120}
+              step={5}
+              value={playback.fps}
+              onChange={(v) => updatePlayback("fps", v)}
+            />
           </div>
+        </Section>
 
-          <div className="canvas-holder" ref={stageRef} />
+        <Section title="What this model gets wrong">
+          <Limits mode={mode} charts={stats.charts} settings={activeSettings} running={!isSetup} />
+        </Section>
 
-          {error && <p className="error">{error}</p>}
+        {backendNote}
+      </aside>
 
-          <Legend
-            mode={mode}
-            nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)}
-            settings={activeSettings}
-          />
-          {statusLine}
-          {!isSetup && mode === "gravity" && stats.charts && (
-            <p className="hint events">
-              Stars {stats.charts.stars.toLocaleString()}
-              {stats.charts.outside > 0 &&
-                ` (${stats.charts.outside.toLocaleString()} beyond the view)`}{" "}
-              · mergers {stats.events.merger.toLocaleString()} · collision heat{" "}
-              {(stats.heatFraction * 100).toFixed(1)}% of the initial energy
-            </p>
-          )}
-          {!isSetup && mode === "atomic" && stats.events && (
-            <p className="hint events">
-              Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
-              {stats.events.deexcitation.toLocaleString()} · ionizations{" "}
-              {stats.events.ionization.toLocaleString()} · recombinations{" "}
-              {stats.events.recombination.toLocaleString()}
-              {radiationOn && ` · photons ${stats.events.emission.toLocaleString()}`}
-            </p>
-          )}
-        </section>
-
+      <aside
+        id="charts-drawer"
+        className={chartsOpen ? "drawer right open" : "drawer right"}
+        aria-label="Charts"
+        inert={!chartsOpen}
+      >
         <Charts mode={mode} charts={stats.charts} radiationOn={radiationOn} running={!isSetup} />
-      </div>
+      </aside>
     </div>
   );
 }
