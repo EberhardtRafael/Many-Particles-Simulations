@@ -782,3 +782,129 @@ fieldset:disabled {
   background: #000;
   border-color: #6b6b72;
 }
+
+/* ---- maximized: the canvas fills the screen; controls float over it and
+   the charts float on the right, nearly transparent and with minimal text. */
+
+.app.maximized .topbar,
+.app.maximized .bottombar,
+.app.maximized .legend,
+.app.maximized .events,
+.app.maximized .drawer.left {
+  display: none;
+}
+
+.app.maximized .stage {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  padding: 0;
+  transform: none;
+  background: #000;
+}
+
+.app.maximized .stage > * {
+  max-width: none;
+}
+
+.app.maximized .canvas-holder {
+  width: 100vw;
+  height: 100dvh;
+}
+
+.app.maximized .sim-canvas {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border: 0;
+}
+
+.app.maximized .stage .controls {
+  display: flex;
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  justify-content: flex-start;
+}
+
+.app.maximized .stage .controls .hint {
+  display: none;
+}
+
+.app.maximized .stage .controls button,
+.app.maximized .view-controls {
+  background: rgba(20, 20, 20, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+.app.maximized .view-controls {
+  top: 10px;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+}
+
+.app.maximized .view-controls button.active {
+  background: #2d4f7c;
+}
+
+.app.maximized .stats {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  z-index: 2;
+  justify-content: flex-start;
+  font-size: 0.75rem;
+  opacity: 0.7;
+  text-shadow: 0 1px 2px #000;
+}
+
+.app.maximized .drawer.right {
+  top: 0;
+  z-index: 60;
+  width: min(300px, 45vw);
+  padding: 8px 10px;
+  background: rgba(0, 0, 0, 0.22);
+  backdrop-filter: none;
+  border-left: 0;
+}
+
+.app.maximized .charts {
+  opacity: 0.88;
+}
+
+.app.maximized .charts .panel {
+  gap: 4px;
+}
+
+.app.maximized .charts h2,
+.app.maximized .chart-note,
+.app.maximized .pills {
+  display: none;
+}
+
+.app.maximized .charts figure.chart {
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+}
+
+.app.maximized .chart figcaption {
+  font-size: 0.72rem;
+  margin-bottom: 0;
+}
+
+.app.maximized .chart-canvas {
+  height: 105px;
+  background: transparent;
+}
+
+.app.maximized .chart-canvas.tall {
+  height: 150px;
+}
+
+.app.maximized .canvas-slot {
+  width: 100%;
+  height: 100%;
+}

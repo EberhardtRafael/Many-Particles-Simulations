@@ -132,6 +132,29 @@ export default function Simulation() {
   const [chartsOpen, setChartsOpen] = useState(false);
   const isPhone = useMediaQuery(PHONE_QUERY);
   const [zoom, setZoom] = useState(1);
+  // Maximized: the canvas fills the whole screen (browser fullscreen when
+  // allowed), with the charts floating over it, nearly transparent.
+  const [maximized, setMaximized] = useState(false);
+  const toggleMaximized = () => {
+    const next = !maximized;
+    setMaximized(next);
+    if (next) {
+      setChartsOpen(true);
+      setSetupOpen(false);
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+  // Leaving browser fullscreen (Esc, or the browser's own control) also
+  // leaves the maximized layout.
+  useEffect(() => {
+    const onChange = () => {
+      if (!document.fullscreenElement) setMaximized(false);
+    };
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
 
   // On phones the setup starts closed: a first-time visitor sees the
   // simulation and the Start button, not a wall of settings.
@@ -233,13 +256,35 @@ export default function Simulation() {
     // to zoom around their midpoint (and pan with it); the mouse wheel zooms
     // around the cursor; double-click recentres. Positions are sent in world
     // pixels at zoom 1; the view itself lives in the worker.
+    // The world size shown at zoom 1 follows the frame's shape: 600 world
+    // px tall, as wide as the frame's aspect ratio (800 for the normal 4:3
+    // frame, wider when maximized). The canvas is drawn at ≥2x its CSS size.
+    const viewSize = { w: WORLD_WIDTH, h: WORLD_HEIGHT };
+    const resizeObserver = new ResizeObserver(() => {
+      const r = canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const ratio = Math.max(2, Math.min(window.devicePixelRatio || 1, 3));
+      viewSize.h = WORLD_HEIGHT;
+      viewSize.w = (WORLD_HEIGHT * r.width) / r.height;
+      worker.postMessage({
+        type: "resize",
+        pixelWidth: Math.min(4096, Math.round(r.width * ratio)),
+        pixelHeight: Math.min(4096, Math.round(r.height * ratio)),
+        viewWidth: viewSize.w,
+        viewHeight: viewSize.h,
+      });
+    });
     const toWorld = (e) => {
       const r = canvas.getBoundingClientRect();
-      const k = WORLD_WIDTH / r.width;
+      const k = viewSize.w / r.width;
       return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k };
     };
     const pointers = new Map();
     let pinch = null;
+    // In 3D a one-pointer drag rotates the camera; shift-drag, a right or
+    // middle-button drag, or two fingers pan instead.
+    let panOnly = false;
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     const pinchState = () => {
       const [a, b] = [...pointers.values()];
       return {
@@ -254,6 +299,7 @@ export default function Simulation() {
         // pointer already gone
       }
       pointers.set(e.pointerId, toWorld(e));
+      panOnly = e.shiftKey || e.button === 1 || e.button === 2;
       canvas.classList.add("dragging");
       if (pointers.size === 2) pinch = pinchState();
     });
@@ -276,10 +322,11 @@ export default function Simulation() {
           type: "pan",
           dx: pinch.mid.x - now.mid.x,
           dy: pinch.mid.y - now.mid.y,
+          rotate: false,
         });
         pinch = now;
       } else if (pointers.size === 1) {
-        worker.postMessage({ type: "pan", dx: last.x - p.x, dy: last.y - p.y });
+        worker.postMessage({ type: "pan", dx: last.x - p.x, dy: last.y - p.y, rotate: !panOnly });
       }
     });
     const endPointer = (e) => {
@@ -307,8 +354,10 @@ export default function Simulation() {
 
     const offscreen = canvas.transferControlToOffscreen();
     worker.postMessage({ type: "init", canvas: offscreen, dpr }, [offscreen]);
+    resizeObserver.observe(canvas);
 
     return () => {
+      resizeObserver.disconnect();
       worker.terminate();
       workerRef.current = null;
       canvas.remove();
@@ -323,6 +372,7 @@ export default function Simulation() {
       if (e.key !== "Escape") return;
       setSetupOpen(false);
       setChartsOpen(false);
+      setMaximized(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -428,7 +478,7 @@ export default function Simulation() {
   );
 
   return (
-    <div className="app">
+    <div className={maximized ? "app maximized" : "app"}>
       <header className="topbar">
         <button
           type="button"
@@ -497,15 +547,13 @@ export default function Simulation() {
 
         <div className="canvas-holder">
           {/* The canvas is inserted here imperatively (see the effect above). */}
-          <div ref={stageRef} />
+          <div ref={stageRef} className="canvas-slot" />
           {!isSetup && (
             <div className="view-controls" role="group" aria-label="View">
               <button
                 type="button"
                 aria-label="Zoom out"
-                onClick={() =>
-                  send({ type: "zoom", factor: 1 / 1.5, sx: WORLD_WIDTH / 2, sy: WORLD_HEIGHT / 2 })
-                }
+                onClick={() => send({ type: "zoom", factor: 1 / 1.5, center: true })}
               >
                 −
               </button>
@@ -520,9 +568,7 @@ export default function Simulation() {
               <button
                 type="button"
                 aria-label="Zoom in"
-                onClick={() =>
-                  send({ type: "zoom", factor: 1.5, sx: WORLD_WIDTH / 2, sy: WORLD_HEIGHT / 2 })
-                }
+                onClick={() => send({ type: "zoom", factor: 1.5, center: true })}
               >
                 +
               </button>
@@ -537,6 +583,28 @@ export default function Simulation() {
               >
                 ⌖<span className="label"> Center</span>
               </button>
+              <button
+                type="button"
+                onClick={toggleMaximized}
+                aria-pressed={maximized}
+                title={
+                  maximized
+                    ? "Back to the normal layout (Esc)"
+                    : "Fill the screen with the simulation"
+                }
+              >
+                {maximized ? "⤡" : "⛶"}
+              </button>
+              {maximized && (
+                <button
+                  type="button"
+                  className={chartsOpen ? "active" : ""}
+                  onClick={() => setChartsOpen((o) => !o)}
+                  title="Show or hide the charts"
+                >
+                  📈
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -692,9 +760,15 @@ export default function Simulation() {
 
       <aside
         id="charts-drawer"
-        className={isPhone ? "charts-inline" : chartsOpen ? "drawer right open" : "drawer right"}
+        className={
+          isPhone && !maximized
+            ? "charts-inline"
+            : chartsOpen
+              ? "drawer right open"
+              : "drawer right"
+        }
         aria-label="Charts"
-        inert={!isPhone && !chartsOpen}
+        inert={!(isPhone && !maximized) && !chartsOpen}
       >
         <Charts mode={mode} charts={stats.charts} radiationOn={radiationOn} running={!isSetup} />
       </aside>
