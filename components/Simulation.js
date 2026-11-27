@@ -112,9 +112,10 @@ const GRAVITY_DEFAULTS = {
 };
 const MAX_GALAXY_PARTICLES = 10000;
 const GALAXY_DEFAULTS = {
-  numberOfParticles: 3000,
+  numberOfParticles: 2000,
   discMass: 5, // 10¹⁰ M☉
   darkMatter: true,
+  gas: "disc",
   accuracy: "balanced",
 };
 const DEFAULTS = {
@@ -710,7 +711,7 @@ export default function Simulation() {
         {statusLine}
         {!isSetup && mode === "galaxy" && stats.charts?.curve && (
           <p className="hint events">
-            {stats.charts.particles.toLocaleString()} star particles, each ≈{" "}
+            {stats.charts.particles.toLocaleString()} particles (stars and gas), each ≈{" "}
             {formatSolarMasses((activeSettings.discMass * 1e10) / stats.charts.particles)} · dark
             matter {stats.darkMatter ? "on" : "off"}
             {stats.charts.outside > 0 &&
@@ -1081,7 +1082,7 @@ function GalaxySetup({ settings, update }) {
   return (
     <>
       <NumberField
-        label={`Star particles (max ${MAX_GALAXY_PARTICLES.toLocaleString()})`}
+        label={`Particles (max ${MAX_GALAXY_PARTICLES.toLocaleString()})`}
         value={settings.numberOfParticles}
         max={MAX_GALAXY_PARTICLES}
         onChange={(v) => update("numberOfParticles", v)}
@@ -1099,6 +1100,23 @@ function GalaxySetup({ settings, update }) {
         onChange={(v) => update("discMass", v)}
         format={(v) => `${v} × 10¹⁰ M☉`}
         hint="The Milky Way's disc has about 5 × 10¹⁰ M☉ of stars."
+      />
+      <Select
+        label="Gas"
+        options={{
+          none: { label: "None (stars only)" },
+          disc: { label: "A gas disc (20% of the mass)" },
+          cloud: { label: "Forming galaxy: a hot gas cloud" },
+        }}
+        value={settings.gas}
+        onChange={(v) => update("gas", v)}
+        hint={
+          settings.gas === "cloud"
+            ? "No stars yet: a hot (10⁶ K), slowly rotating cloud of gas. It radiates its heat away, sinks into a spinning disc and starts forming stars, which is how disc galaxies formed."
+            : settings.gas === "disc"
+              ? "Cool gas in the disc: where it gathers densely enough it forms new (blue) stars, and their supernovae heat it back up."
+              : "Only star particles: no new stars form."
+        }
       />
       <Select
         label="Dark matter halo"
@@ -1228,10 +1246,32 @@ function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false }) {
             <span className="hint"> (±250 km/s)</span>
           </span>
         ) : (
-          <span>
-            <span className="dot" style={{ background: "rgb(255,230,191)" }} />
-            star particle (a population of stars)
-          </span>
+          <>
+            <span>
+              <span className="dot" style={{ background: "rgb(255,230,191)" }} />
+              stars
+            </span>
+            <span>
+              <span className="dot" style={{ background: "rgb(153,191,255)" }} />
+              young stars
+            </span>
+            {settings.gas && settings.gas !== "none" && (
+              <>
+                <span>
+                  <span className="dot" style={{ background: "rgb(255,102,140)" }} />
+                  cold gas
+                </span>
+                <span>
+                  <span className="dot" style={{ background: "rgb(255,158,77)" }} />
+                  warm
+                </span>
+                <span>
+                  <span className="dot" style={{ background: "rgb(191,179,255)" }} />
+                  hot gas
+                </span>
+              </>
+            )}
+          </>
         )}
         <span className="hint">
           view {formatPc(80 / zoom)} × {formatPc(60 / zoom)} kpc
@@ -1348,8 +1388,10 @@ function Limits({ mode, charts, settings, running }) {
             (the NFW profile from cosmological simulations), not particles of its own.
           </li>
           <li>
-            <strong>Stars only, for now.</strong> No gas yet: real discs, spiral arms and new stars
-            come from gas that cools.
+            <strong>Recipes, not resolved physics.</strong> Gas cooling, star formation and
+            supernova feedback follow simple rules (as in real galaxy simulations, but much cruder);
+            each gas particle is millions of suns of gas. The energy check drifts by a few per cent
+            with gas.
           </li>
           <li>
             <strong>Approximate curves.</strong> The “visible matter alone” speeds treat the mass as

@@ -408,12 +408,12 @@ function ProfileChart({ profile, halfMass }) {
   return <canvas ref={ref} className="chart-canvas" />;
 }
 
-function HistoryChart({ history, series, yLabel, log, reference }) {
+function HistoryChart({ history, series, yLabel, log, reference, xLabel }) {
   const ref = useCanvas(
     (ctx, w, h) => {
       const tMax = Math.max(1, history[history.length - 1]?.t || 1);
       const { ph, sx } = frame(ctx, w, h, {
-        xLabel: "time (initial crossing times)",
+        xLabel: xLabel || "time (initial crossing times)",
         yLabel,
         xTicks: niceTicks(tMax),
         xMax: tMax,
@@ -462,7 +462,7 @@ function HistoryChart({ history, series, yLabel, log, reference }) {
         ctx.stroke();
       }
     },
-    [history, series, yLabel, log, reference],
+    [history, series, yLabel, log, reference, xLabel],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
@@ -786,19 +786,45 @@ function GalaxyCharts({ charts }) {
                 : "Without dark matter the speeds fall with distance, as the visible mass predicts. Real galaxies don't do that: their curves stay flat, which is how dark matter was found."}
           </p>
         </figure>
+        {charts.history?.length > 1 && (
+          <figure className="chart">
+            <figcaption>
+              <strong>Star formation rate</strong>
+              <span>{charts.history[charts.history.length - 1].sfr.toFixed(1)} M☉/yr</span>
+            </figcaption>
+            <HistoryChart
+              history={charts.history.map((p) => ({ ...p, t: p.t }))}
+              series={[{ key: "sfr", color: "#64d2ff" }]}
+              yLabel="M☉ per year"
+              xLabel="time (Gyr)"
+            />
+            <p className="chart-note">
+              How much gas turns into stars each year (the Milky Way today: about 1–2 M☉/yr). Bursts
+              follow gas gathering in the disc; supernova feedback slows them down.
+            </p>
+          </figure>
+        )}
+
         <figure className="chart">
           <figcaption>
             <strong>Mass within {budget.radiusKpc} kpc</strong>
             <span>{formatMass(total)} M☉</span>
           </figcaption>
           <div className="mass-bars">
-            <div className="mass-bar">
-              <span>visible</span>
-              <div>
-                <i style={{ width: `${(100 * budget.visible) / total}%`, background: "#ffcc66" }} />
-              </div>
-              <span>{Math.round((100 * budget.visible) / total)}%</span>
-            </div>
+            {[
+              ["stars", budget.stars, "#ffcc66"],
+              ["gas", budget.gas, "#ff6688"],
+            ]
+              .filter(([, m]) => m > 0)
+              .map(([label, m, color]) => (
+                <div className="mass-bar" key={label}>
+                  <span>{label}</span>
+                  <div>
+                    <i style={{ width: `${(100 * m) / total}%`, background: color }} />
+                  </div>
+                  <span>{Math.round((100 * m) / total)}%</span>
+                </div>
+              ))}
             <div className="mass-bar">
               <span>dark</span>
               <div>
