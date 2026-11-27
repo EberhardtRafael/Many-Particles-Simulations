@@ -34,6 +34,17 @@ const MODES = {
       tip: "Press Start, then drag to rotate and scroll to zoom.",
     },
   },
+  galaxy: {
+    label: "Galaxy",
+    short: "Galaxy",
+    summary:
+      "A disc galaxy of star particles (each a whole population of stars) inside a dark matter halo. Turn on the rotation map to see the galaxy's rotation the way astronomers measure it, and compare the rotation curve with what the visible matter alone could hold.",
+    intro: {
+      title: "How dark matter was discovered",
+      text: "A spinning disc galaxy inside an invisible halo of dark matter. Its outer stars move far too fast for the visible matter alone to hold them.",
+      tip: "Press Start, turn on the rotation map, then switch the dark matter off.",
+    },
+  },
   classical: {
     label: "Classical",
     short: "Classical",
@@ -99,13 +110,21 @@ const GRAVITY_DEFAULTS = {
   evolution: "x1000",
   accuracy: "balanced",
 };
+const MAX_GALAXY_PARTICLES = 10000;
+const GALAXY_DEFAULTS = {
+  numberOfParticles: 3000,
+  discMass: 5, // 10¹⁰ M☉
+  darkMatter: true,
+  accuracy: "balanced",
+};
 const DEFAULTS = {
+  galaxy: GALAXY_DEFAULTS,
   classical: CLASSICAL_DEFAULTS,
   atomic: ATOMIC_DEFAULTS,
   gravity: GRAVITY_DEFAULTS,
 };
 
-const DEFAULT_PLAYBACK = { fps: 60, speed: 1, starScale: 1 };
+const DEFAULT_PLAYBACK = { fps: 60, speed: 1, starScale: 1, velocityMap: false };
 
 // Phones held upright get their own layout: frame on top, charts below it,
 // controls in a bar at the bottom and the setup as a sheet from below.
@@ -459,10 +478,13 @@ export default function Simulation() {
       ? settings.numberOfNuclei > 0
       : mode === "gravity"
         ? settings.numberOfStars > 1
-        : settings.numberOfParticles > 0 && selectedTypes > 0);
+        : mode === "galaxy"
+          ? settings.numberOfParticles > 1
+          : settings.numberOfParticles > 0 && selectedTypes > 0);
 
   const activeSettings = runInfo?.settings || settings;
-  const radiationOn = mode !== "gravity" && (activeSettings.radiation || "off") !== "off";
+  const hasRadiation = mode === "classical" || mode === "atomic";
+  const radiationOn = hasRadiation && (activeSettings.radiation || "off") !== "off";
 
   const statusLine = (
     <div className="stats">
@@ -490,6 +512,12 @@ export default function Simulation() {
         <span title="Simulated time, and the same in initial crossing times (the time a star takes to cross the cluster).">
           Time: {(stats.simTime * stats.frameMyr).toFixed(2)} Myr (
           {(stats.simTime / 150).toFixed(1)} t<sub>cross</sub>)
+        </span>
+      )}
+      {!isSetup && mode === "galaxy" && stats.period > 0 && (
+        <span title="Simulated time, and how many turns the galaxy has made at 8 kpc from its centre (the Sun's distance).">
+          Time: {formatMyr(stats.simTime * stats.frameMyr)} (
+          {(stats.simTime / stats.period).toFixed(1)} turns)
         </span>
       )}
     </div>
@@ -587,6 +615,30 @@ export default function Simulation() {
           )}
           {!isSetup && (
             <div className="view-controls" role="group" aria-label="View">
+              {mode === "galaxy" && (
+                <>
+                  <button
+                    type="button"
+                    className={playback.velocityMap ? "active" : ""}
+                    aria-pressed={!!playback.velocityMap}
+                    onClick={() => updatePlayback("velocityMap", !playback.velocityMap)}
+                    title="Colour the galaxy by its speed along your line of sight: blue coming towards you, red moving away (a velocity map, as astronomers measure rotation)"
+                  >
+                    Rotation map
+                  </button>
+                  {runInfo?.settings?.darkMatter && (
+                    <button
+                      type="button"
+                      className={stats.darkMatter ? "active" : ""}
+                      aria-pressed={!!stats.darkMatter}
+                      onClick={() => send({ type: "halo", enabled: !stats.darkMatter })}
+                      title="Switch the dark matter halo off (or back on) while the galaxy runs"
+                    >
+                      Dark matter {stats.darkMatter ? "on" : "off"}
+                    </button>
+                  )}
+                </>
+              )}
               <button
                 type="button"
                 aria-label="Zoom out"
@@ -650,11 +702,21 @@ export default function Simulation() {
 
         <Legend
           mode={mode}
+          velocityMap={!!playback.velocityMap}
           zoom={zoom}
           nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)}
           settings={activeSettings}
         />
         {statusLine}
+        {!isSetup && mode === "galaxy" && stats.charts?.curve && (
+          <p className="hint events">
+            {stats.charts.particles.toLocaleString()} star particles, each ≈{" "}
+            {formatSolarMasses((activeSettings.discMass * 1e10) / stats.charts.particles)} · dark
+            matter {stats.darkMatter ? "on" : "off"}
+            {stats.charts.outside > 0 &&
+              ` · ${stats.charts.outside.toLocaleString()} beyond the view`}
+          </p>
+        )}
         {!isSetup && mode === "gravity" && stats.charts && (
           <p className="hint events">
             Stars {stats.charts.stars.toLocaleString()}
@@ -719,10 +781,12 @@ export default function Simulation() {
                 />
               ) : mode === "atomic" ? (
                 <AtomicSetup settings={settings} update={update} />
+              ) : mode === "galaxy" ? (
+                <GalaxySetup settings={settings} update={update} />
               ) : (
                 <GravitySetup settings={settings} update={update} />
               )}
-              {mode !== "gravity" && (
+              {hasRadiation && (
                 <Select
                   label="Radiation"
                   options={RADIATION_LEVELS}
@@ -1013,6 +1077,47 @@ function AtomicSetup({ settings, update }) {
   );
 }
 
+function GalaxySetup({ settings, update }) {
+  return (
+    <>
+      <NumberField
+        label={`Star particles (max ${MAX_GALAXY_PARTICLES.toLocaleString()})`}
+        value={settings.numberOfParticles}
+        max={MAX_GALAXY_PARTICLES}
+        onChange={(v) => update("numberOfParticles", v)}
+      />
+      <small className="hint">
+        Each particle stands for a whole population of stars (millions of suns), not a single star:
+        a real galaxy has ~10¹¹ stars.
+      </small>
+      <Slider
+        label="Visible mass of the disc"
+        min={1}
+        max={20}
+        step={1}
+        value={settings.discMass}
+        onChange={(v) => update("discMass", v)}
+        format={(v) => `${v} × 10¹⁰ M☉`}
+        hint="The Milky Way's disc has about 5 × 10¹⁰ M☉ of stars."
+      />
+      <Select
+        label="Dark matter halo"
+        options={{
+          yes: { label: "Yes (10¹² M☉, like the Milky Way)" },
+          no: { label: "No: visible matter only" },
+        }}
+        value={settings.darkMatter ? "yes" : "no"}
+        onChange={(v) => update("darkMatter", v === "yes")}
+        hint={
+          settings.darkMatter
+            ? "The disc starts spinning as fast as real galaxies do, held by visible and dark matter together. You can switch the halo off during the run."
+            : "The disc starts spinning only as fast as its own visible mass can hold: its rotation curve falls with distance, unlike real galaxies."
+        }
+      />
+    </>
+  );
+}
+
 function GravitySetup({ settings, update }) {
   const exaggeration = Math.round(settings.starSize * STAR_EXAGGERATION);
   return (
@@ -1104,9 +1209,36 @@ function GravitySetup({ settings, update }) {
   );
 }
 
+const formatMyr = (myr) =>
+  myr >= 1000 ? `${(myr / 1000).toFixed(2)} Gyr` : `${Math.round(myr)} Myr`;
+const formatSolarMasses = (m) => {
+  const e = Math.floor(Math.log10(m));
+  return `${(m / 10 ** e).toFixed(1)} × 10${String(e).replace(/[0-9]/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])} M☉`;
+};
+
 const formatPc = (v) => (v >= 10 ? Math.round(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2));
 
-function Legend({ mode, nmax, settings, zoom = 1 }) {
+function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false }) {
+  if (mode === "galaxy") {
+    return (
+      <div className="legend" aria-label="Legend">
+        {velocityMap ? (
+          <span className="velocity-scale">
+            coming towards you <span className="gradient" /> moving away
+            <span className="hint"> (±250 km/s)</span>
+          </span>
+        ) : (
+          <span>
+            <span className="dot" style={{ background: "rgb(255,230,191)" }} />
+            star particle (a population of stars)
+          </span>
+        )}
+        <span className="hint">
+          view {formatPc(80 / zoom)} × {formatPc(60 / zoom)} kpc
+        </span>
+      </div>
+    );
+  }
   if (mode === "gravity") {
     const toCss = (T) =>
       `rgb(${temperatureColor(T)
@@ -1203,6 +1335,25 @@ function Limits({ mode, charts, settings, running }) {
           <li>
             <strong>Ever-smaller time steps.</strong> Tighter orbits are faster, so the run slows
             down (“slow motion”) instead of losing accuracy.
+          </li>
+        </ul>
+      ) : mode === "galaxy" ? (
+        <ul>
+          <li>
+            <strong>Toy scale.</strong> At most 10⁴ particles, each a population of millions of
+            stars; real galaxy simulations use billions on supercomputers.
+          </li>
+          <li>
+            <strong>A fixed halo.</strong> The dark matter is a smooth, unmoving mass distribution
+            (the NFW profile from cosmological simulations), not particles of its own.
+          </li>
+          <li>
+            <strong>Stars only, for now.</strong> No gas yet: real discs, spiral arms and new stars
+            come from gas that cools.
+          </li>
+          <li>
+            <strong>Approximate curves.</strong> The “visible matter alone” speeds treat the mass as
+            spherical; a flat disc's true curve differs a little.
           </li>
         </ul>
       ) : mode === "gravity" ? (

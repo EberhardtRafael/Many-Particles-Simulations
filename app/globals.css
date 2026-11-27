@@ -967,3 +967,48 @@ fieldset:disabled {
     display: none;
   }
 }
+
+/* Galaxy rotation map legend: blue (approaching) → white → red (receding). */
+.velocity-scale {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.velocity-scale .gradient {
+  display: inline-block;
+  width: 90px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgb(77, 140, 255), rgb(217, 217, 217), rgb(255, 77, 64));
+}
+
+.mass-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.mass-bar {
+  display: grid;
+  grid-template-columns: 48px 1fr 36px;
+  align-items: center;
+  gap: 8px;
+}
+
+.mass-bar > div {
+  height: 10px;
+  background: #222;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.mass-bar i {
+  display: block;
+  height: 100%;
+}
+
+.view-controls button.active {
+  background: #2d4f7c;
+}

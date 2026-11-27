@@ -684,8 +684,142 @@ function GravityCharts({ charts }) {
   );
 }
 
+// ---------------------------------------------------------------- galaxy
+
+const CURVES = [
+  { key: "measured", label: "measured", color: "#ffcc66", points: true },
+  { key: "visible", label: "visible matter alone", color: "#64d2ff", dash: [5, 4] },
+  { key: "dark", label: "dark matter alone", color: "#bf5af2", dash: [2, 3] },
+  { key: "total", label: "visible + dark", color: "#e6e6e6" },
+];
+
+function RotationCurveChart({ curve, darkMatter }) {
+  const ref = useCanvas(
+    (ctx, w, h) => {
+      const rMax = curve.radius[curve.radius.length - 1] + 0.6;
+      const { ph, sx } = frame(ctx, w, h, {
+        xLabel: "distance from the centre (kpc)",
+        yLabel: "speed (km/s)",
+        xTicks: niceTicks(rMax),
+        xMax: rMax,
+      });
+      const all = CURVES.flatMap((c) => curve[c.key]).filter((v) => v != null);
+      const vMax = Math.max(250, ...all) * 1.1;
+      const sy = (v) => PAD.top + ph * (1 - v / vMax);
+      ctx.fillStyle = AXIS;
+      ctx.textAlign = "right";
+      for (const t of niceTicks(vMax, 3)) ctx.fillText(formatTick(t), PAD.left - 3, sy(t) + 4);
+      for (const c of CURVES) {
+        if (c.key === "dark" && !darkMatter) continue;
+        if (c.key === "total" && !darkMatter) continue;
+        const values = curve[c.key];
+        ctx.strokeStyle = c.color;
+        ctx.fillStyle = c.color;
+        ctx.lineWidth = c.points ? 1 : 1.5;
+        ctx.setLineDash(c.dash || []);
+        ctx.beginPath();
+        let started = false;
+        values.forEach((v, k) => {
+          if (v == null) return;
+          const px = sx(curve.radius[k]);
+          const py = sy(v);
+          if (c.points) ctx.fillRect(px - 2, py - 2, 4, 4);
+          else if (!started) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+          started = true;
+        });
+        if (!c.points) ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    },
+    [curve, darkMatter],
+  );
+  return <canvas ref={ref} className="chart-canvas tall" />;
+}
+
+const formatMass = (m) => {
+  const e = Math.floor(Math.log10(m));
+  return `${(m / 10 ** e).toFixed(1)}×10${String(e).replace(/[0-9]/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])}`;
+};
+
+function GalaxyCharts({ charts }) {
+  if (!charts?.curve) {
+    return (
+      <aside className="charts">
+        <section className="panel">
+          <h2>Galaxy</h2>
+          <p className="hint">
+            Once the galaxy runs: its rotation curve (measured speeds against what the visible
+            matter alone could hold) and how much of its mass is dark.
+          </p>
+        </section>
+      </aside>
+    );
+  }
+  const { curve, budget, darkMatter } = charts;
+  const total = budget.visible + budget.dark;
+  return (
+    <aside className="charts">
+      <section className="panel">
+        <div className="chart-header">
+          <h2>Galaxy</h2>
+        </div>
+        <figure className="chart">
+          <figcaption>
+            <strong>Rotation curve</strong>
+          </figcaption>
+          <RotationCurveChart curve={curve} darkMatter={darkMatter} />
+          <p className="chart-note">
+            {CURVES.filter((c) => darkMatter || (c.key !== "dark" && c.key !== "total")).map(
+              (c) => (
+                <span key={c.key} className="swatch-label">
+                  <span className="swatch" style={{ background: c.color }} />
+                  {c.label}
+                </span>
+              ),
+            )}
+            <br />
+            {darkMatter
+              ? "Real galaxies rotate like the measured points: just as fast far out as near the centre. The visible matter alone would let the speed fall off; the difference is the dark matter."
+              : charts.builtWithDarkMatter
+                ? "The dark matter is gone, but the stars still move at the speeds it set: far too fast for the visible mass alone (blue) to hold, so the disc flies apart."
+                : "Without dark matter the speeds fall with distance, as the visible mass predicts. Real galaxies don't do that: their curves stay flat, which is how dark matter was found."}
+          </p>
+        </figure>
+        <figure className="chart">
+          <figcaption>
+            <strong>Mass within {budget.radiusKpc} kpc</strong>
+            <span>{formatMass(total)} M☉</span>
+          </figcaption>
+          <div className="mass-bars">
+            <div className="mass-bar">
+              <span>visible</span>
+              <div>
+                <i style={{ width: `${(100 * budget.visible) / total}%`, background: "#ffcc66" }} />
+              </div>
+              <span>{Math.round((100 * budget.visible) / total)}%</span>
+            </div>
+            <div className="mass-bar">
+              <span>dark</span>
+              <div>
+                <i style={{ width: `${(100 * budget.dark) / total}%`, background: "#bf5af2" }} />
+              </div>
+              <span>{Math.round((100 * budget.dark) / total)}%</span>
+            </div>
+          </div>
+          <p className="chart-note">
+            Most of a galaxy's mass is dark: it is detected only through its pull on what we can
+            see.
+          </p>
+        </figure>
+      </section>
+    </aside>
+  );
+}
+
 export default function Charts({ mode, charts, radiationOn, running }) {
   if (mode === "gravity") return <GravityCharts charts={charts} />;
+  if (mode === "galaxy") return <GalaxyCharts charts={charts} />;
   return <SpeciesCharts mode={mode} charts={charts} radiationOn={radiationOn} running={running} />;
 }
 
