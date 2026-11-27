@@ -54,7 +54,7 @@ const MODES = {
       "Two galaxies pass close by. The pull of each one stretches the other's disc: stars on the far side and the near side are pulled differently, and the difference (the tide) flings them into long tails and bridges. Each galaxy is one moving body (its visible core inside a 10¹² M☉ dark matter halo); its stars are tracers that feel both galaxies, as in Toomre & Toomre's classic 1972 model.",
     intro: {
       title: "How galaxies grow tails",
-      text: "Two spiral galaxies swing past each other. Their tides pull long streams of stars out of both discs, then the galaxies fall back together and merge.",
+      text: "Two disc galaxies swing past each other. Their tides pull long streams of stars out of both discs, then the galaxies fall back together and merge.",
       tip: "Press Start, then drag to look from different angles.",
     },
   },
