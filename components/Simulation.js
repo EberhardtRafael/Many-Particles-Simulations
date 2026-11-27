@@ -439,6 +439,19 @@ export default function Simulation() {
     setPhase(phase === "running" ? "paused" : "running");
   };
 
+  // While setting up, show the initial conditions in the frame (rebuilt a
+  // moment after each change), so the frame is never an empty black box.
+  const settingsKey = JSON.stringify(settings);
+  useEffect(() => {
+    if (phase !== "setup" || !backend) return;
+    const t = setTimeout(
+      () => send({ type: "preview", mode, settings: JSON.parse(settingsKey), playback }),
+      250,
+    );
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, settingsKey, phase, backend]);
+
   const selectedTypes = Object.values(settings.chargeTypes || {}).filter(Boolean).length;
   const canStart =
     !!backend &&
@@ -565,6 +578,13 @@ export default function Simulation() {
         <div className="canvas-holder">
           {/* The canvas is inserted here imperatively (see the effect above). */}
           <div ref={stageRef} className="canvas-slot" />
+          {isSetup && backend && (
+            <div className="intro-card">
+              <strong>{MODES[mode].intro.title}</strong>
+              <p>{MODES[mode].intro.text}</p>
+              <p className="intro-tip">{MODES[mode].intro.tip}</p>
+            </div>
+          )}
           {!isSetup && (
             <div className="view-controls" role="group" aria-label="View">
               <button
