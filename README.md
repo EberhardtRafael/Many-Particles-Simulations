@@ -2,10 +2,10 @@
 
 Interactive many-particle simulations in four tabs: star clusters forming
 (the landing tab), a galaxy with dark matter, gas and an active nucleus, and
-two tabs that tell why atoms need quantization (classical charges, then Bohr
-atoms).
+two tabs that tell why atoms need quantization (the classical atom, then the
+Bohr atom).
 
-## Classical
+## Classical atom
 
 Point charges with Coulomb forces (plus gravity, at the real ratio
 ke·e² / (G·mp²) ≈ 1.24 × 10³⁶, so it's invisible whenever charges are present).
@@ -19,7 +19,7 @@ classical physics' problems:
   emitting a continuum instead of spectral lines.
 - **Ever-smaller time steps.** Tighter orbits are faster, and the run slows down.
 
-## Semi-classical (Bohr)
+## Bohr atom (semi-classical)
 
 Hydrogen with Bohr's rule L = nħ. Atoms are particles carrying a level n, with
 energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
@@ -39,7 +39,7 @@ energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
   statistical transition rules, emission rates borrowed from quantum mechanics,
   and a 2D world.
 
-## Gravity (stars)
+## Star cluster
 
 Newtonian gravity only, no relativity, in physical units
 (1 px = 0.01 pc, masses in M☉, time in Myr). Start from a cold collapse, merging

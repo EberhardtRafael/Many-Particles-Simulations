@@ -155,8 +155,13 @@ button.link:disabled {
 }
 
 @media (max-width: 600px) {
+  /* Four tabs on a phone: short labels, wrapping onto two lines if needed. */
   .tab {
-    padding: 6px 8px;
+    padding: 4px 7px;
+    font-size: 0.8rem;
+    line-height: 1.15;
+    white-space: normal;
+    max-width: 76px;
   }
 
   .tab .long,

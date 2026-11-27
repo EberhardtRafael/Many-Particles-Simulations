@@ -24,8 +24,8 @@ import { classicalTypes, maxLevelFor } from "../lib/setup";
 // Stars first: they are the main act, and the tab visitors land on.
 const MODES = {
   gravity: {
-    label: "Gravity (stars)",
-    short: "Stars",
+    label: "Star cluster",
+    short: "Cluster",
     summary:
       "Newtonian gravity only, no relativity. Stars fall together, relax into star clusters with a dense core and a halo, and the heavy stars sink to the centre. Colliding stars merge, and the collision energy becomes heat inside them.",
     intro: {
@@ -46,8 +46,8 @@ const MODES = {
     },
   },
   classical: {
-    label: "Classical",
-    short: "Classical",
+    label: "Classical atom",
+    short: "Classical atom",
     summary:
       "Point charges with Coulomb forces and nothing else. Watch electrons and protons bind into “atoms” of any size and energy, and, with radiation on, spiral in. This is why quantization is needed.",
     intro: {
@@ -57,8 +57,8 @@ const MODES = {
     },
   },
   atomic: {
-    label: "Semi-classical (Bohr)",
-    short: "Bohr",
+    label: "Bohr atom (semi-classical)",
+    short: "Bohr atom",
     summary:
       "Hydrogen with Bohr's rule L = nħ: atoms have real sizes and energy levels, collisions excite and ionize them, and they glow at sharp spectral lines. It has its own limits, listed under “What this model gets wrong”.",
     intro: {
@@ -996,7 +996,7 @@ function ClassicalSetup({ settings, update, updateNested, selectedTypes }) {
         <small className="hint">
           Gravity is included at its real strength, kₑe²/(G·mₚ²) ≈{" "}
           {ELECTRIC_TO_GRAVITY.toExponential(2)} times weaker than the electric force, so it has no
-          visible effect here. For gravity, see the Gravity tab.
+          visible effect here. For gravity, see the Star cluster tab.
         </small>
       </div>
 
