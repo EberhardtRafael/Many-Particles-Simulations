@@ -24,7 +24,14 @@ import { GALAXY_TYPES, PATHS, SIZES, SPINS } from "../lib/tidal";
 import { GALAXY_SHAPES } from "../lib/setup";
 import HubbleFork from "./HubbleFork";
 import Icon from "./Icons";
-import { MOONS, PLANETS, SCENARIOS, rocheLimit, PLANET_RADIUS } from "../lib/rings";
+import {
+  MOONS,
+  PLANETS,
+  SCENARIOS,
+  rocheLimit,
+  rigidRocheLimit,
+  PLANET_RADIUS,
+} from "../lib/rings";
 import { TIDAL_RGB } from "../lib/diagnostics";
 
 // Stars first: they are the main act, and the tab visitors land on.
@@ -174,6 +181,7 @@ const RINGS_DEFAULTS = {
   distance: 0.8, // Roche limits
   numberOfParticles: 1000,
   restitution: 0.5,
+  decay: "off",
 };
 const DEFAULTS = {
   rings: RINGS_DEFAULTS,
@@ -751,6 +759,15 @@ export default function Simulation() {
           )}
           {!isSetup && (
             <div className="view-controls" role="group" aria-label="View">
+              {mode === "rings" && (
+                <button
+                  type="button"
+                  onClick={() => send({ type: "nudge" })}
+                  title="Slow the biggest body by 8%: its orbit turns eccentric and dips closer to the planet at every pass"
+                >
+                  Nudge inward
+                </button>
+              )}
               {mode === "tidal" && (
                 <button
                   type="button"
@@ -869,8 +886,10 @@ export default function Simulation() {
           <p className="hint events">
             Biggest body {(100 * stats.charts.shares.biggest).toFixed(0)}% · other moonlets{" "}
             {(100 * stats.charts.shares.moonlets).toFixed(0)}% ({stats.charts.moonlets}) · ring{" "}
-            {(100 * stats.charts.shares.ring).toFixed(0)}% · fell on the planet{" "}
-            {(100 * stats.charts.shares.planet).toFixed(0)}% of the grains
+            {(100 * stats.charts.shares.ring).toFixed(0)}%
+            {stats.charts.shares.escaped > 0.005 &&
+              ` · escaping ${(100 * stats.charts.shares.escaped).toFixed(0)}%`}{" "}
+            · fell on the planet {(100 * stats.charts.shares.planet).toFixed(0)}% of the grains
           </p>
         )}
         {!isSetup && mode === "tidal" && stats.charts?.stars > 0 && (
@@ -1307,6 +1326,7 @@ function RingsSetup({ settings, update }) {
   const moon = MOONS[settings.moon] || MOONS.ice;
   const scenario = SCENARIOS[settings.scenario] || SCENARIOS.inside;
   const roche = rocheLimit(planet, moon) / PLANET_RADIUS;
+  const rigid = rigidRocheLimit(planet, moon) / PLANET_RADIUS;
   return (
     <>
       <Select
@@ -1316,6 +1336,10 @@ function RingsSetup({ settings, update }) {
         onChange={(v) => {
           update("scenario", v);
           update("distance", SCENARIOS[v].distance);
+          // Some starts come with their own planet, moon and decay; the
+          // others switch tidal decay off, so each start shows its story.
+          update("decay", "off");
+          for (const [key, value] of Object.entries(SCENARIOS[v].suggest || {})) update(key, value);
         }}
         hint={scenario.hint}
       />
@@ -1330,18 +1354,35 @@ function RingsSetup({ settings, update }) {
         options={MOONS}
         value={settings.moon}
         onChange={(v) => update("moon", v)}
-        hint={`Roche limit: ${roche.toFixed(2)} planet radii = 2.44 × (planet density / moon density)^⅓. A denser moon can come closer before it is torn apart.`}
+        hint={`Roche limits: ${roche.toFixed(2)} planet radii for a fluid moon (2.44 × (planet density / moon density)^⅓, red), ${rigid.toFixed(2)} for a rigid one (1.44 ×, orange). A pile of grains breaks somewhere in between. A denser moon can come closer.`}
       />
       {settings.scenario !== "ring" && (
         <Slider
-          label="Moon's distance"
+          label={settings.scenario === "comet" ? "Comet's closest approach" : "Moon's distance"}
           min={0.5}
           max={2}
           step={0.05}
           value={settings.distance}
           onChange={(v) => update("distance", v)}
           format={(v) => `${v.toFixed(2)} × Roche limit (${(v * roche).toFixed(2)} planet radii)`}
-          hint="Below 1 the planet's tide wins; above it, the moon's own gravity."
+          hint={
+            settings.scenario === "comet"
+              ? "Inside 1 the comet is torn apart as it swings by; further out it only gets stretched. (Never closer than 1.25 planet radii: it would hit the planet.)"
+              : "Below 1 the planet's tide wins; above it, the moon's own gravity."
+          }
+        />
+      )}
+      {settings.scenario !== "comet" && settings.scenario !== "ring" && (
+        <Select
+          label="Tidal decay"
+          options={{
+            off: { label: "Off: the orbit stays put" },
+            slow: { label: "Slow" },
+            fast: { label: "Fast" },
+          }}
+          value={settings.decay || "off"}
+          onChange={(v) => update("decay", v)}
+          hint="A moon raises tides on its planet; when it orbits faster than the planet spins, the tidal bulge lags behind and drags it inwards (Phobos is sinking towards Mars this way). Sped up here by many millions of times; stronger for big moons and close in, so loose ring grains don't feel it."
         />
       )}
       <NumberField
@@ -1743,7 +1784,9 @@ function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false, originCol
         </span>
         <span>
           <span className="dot" style={{ background: "rgb(230,115,115)" }} />
-          Roche limit (dashed)
+          Roche limit: fluid
+          <span className="dot" style={{ background: "rgb(217,166,89)", marginLeft: 6 }} />
+          rigid (rubble breaks in between)
         </span>
         <span title="Balance points of the planet and the biggest body: L1–L3 unstable, L4 and L5 stable">
           <span className="dot" style={{ background: "rgb(255,89,77)" }} />
@@ -1917,13 +1960,14 @@ function Limits({ mode, charts, settings, running }) {
           <li>
             <strong>Resting grains.</strong> Grains sitting on each other inside a moon are handled
             as many tiny collisions, which the step-by-step method follows only approximately: the
-            energy check drifts by a few per cent once moons or moonlets hold together for long, and
-            big intact moons run slower.
+            energy check drifts by a few per cent (up to ~6% in a busy debris field) once moons or
+            moonlets hold together for long, and big intact moons run slower. A pile that has
+            settled tightly is also sturdier than a loose one.
           </li>
           <li>
             <strong>A simple planet.</strong> A perfect sphere with no flattening, no moons of its
-            own and no tides raised in it, so rings don't spread or migrate as fast as they would
-            over millions of years.
+            own and no real tides raised in it (tidal decay is a recipe, sped up by millions of
+            times), so rings don't spread or migrate as fast as they would over millions of years.
           </li>
         </ul>
       ) : mode === "tidal" ? (

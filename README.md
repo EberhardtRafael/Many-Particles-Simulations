@@ -167,9 +167,18 @@ Hyodo, Charnoz et al. (2017) and Crida & Charnoz (2012):
   the planet is a fixed point mass whose surface absorbs grains. Planets
   (Saturn, Uranus, Earth, Mars) and moon materials (ice, porous or solid
   rock) set the densities.
-- The Roche limit, 2.44·R·(ρ_planet/ρ_moon)^⅓, is drawn but not imposed:
-  a moon inside it is stretched until grains spill through its L1 and L2
-  points and spread into a ring; outside it, it holds.
+- The Roche limits are drawn but not imposed: fluid, 2.44·R·(ρ_planet/ρ_moon)^⅓,
+  and rigid (a tidally locked sphere whose Hill sphere shrinks to its own
+  size), about 1.44·R·(ρ_planet/ρ_moon)^⅓. A pile of grains breaks in between
+  (Holsapple & Michel): stretched until grains spill through its L1 and L2
+  points and spread into a ring.
+- Things happen: tidal decay (off, slow, fast) drags moons inwards as the
+  tides they raise on the planet do (Phobos' fate, sped up enormously); a
+  Nudge button slows the biggest body so its orbit dips closer; a moon can
+  start in a field of debris that it sweeps up or scatters; and a fluffy
+  captured comet on an eccentric orbit is torn on its close pass into a
+  string of fragments that keep returning and hitting the planet, like
+  Shoemaker–Levy 9 at Jupiter.
 - A ring straddling the limit stays a ring inside it, while outside it
   colliding grains stick (their Hill sphere is bigger than they are) and
   gather into moonlets: how moons are thought to be born at the edge of

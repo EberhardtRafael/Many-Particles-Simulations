@@ -746,12 +746,13 @@ const RING_SERIES = [
   { key: "biggest", color: "#e8eeff", label: "biggest body" },
   { key: "moonlets", color: "#ffcc73", label: "other moonlets" },
   { key: "ring", color: "#64d2ff", label: "loose in the ring" },
+  { key: "escaped", color: "#b48cff", label: "escaping" },
   { key: "planet", color: "#ff7a6b", label: "fell on the planet" },
 ];
 
 // Ring profile: grains per unit area at each distance from the planet,
 // with the Roche limit marked.
-function RingProfileChart({ profile, profileMax, roche }) {
+function RingProfileChart({ profile, profileMax, roche, rocheRigid }) {
   const ref = useCanvas(
     (ctx, w, h) => {
       const { ph, sx } = frame(ctx, w, h, {
@@ -764,12 +765,18 @@ function RingProfileChart({ profile, profileMax, roche }) {
       // The planet itself.
       ctx.fillStyle = "rgba(255,255,255,0.06)";
       ctx.fillRect(sx(0), PAD.top, sx(1) - sx(0), ph);
-      ctx.strokeStyle = "#e67373";
       ctx.setLineDash([4, 3]);
-      ctx.beginPath();
-      ctx.moveTo(sx(roche) + 0.5, PAD.top);
-      ctx.lineTo(sx(roche) + 0.5, PAD.top + ph);
-      ctx.stroke();
+      for (const [d, color] of [
+        [roche, "#e67373"],
+        [rocheRigid, "#d9a659"],
+      ]) {
+        if (!d) continue;
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(sx(d) + 0.5, PAD.top);
+        ctx.lineTo(sx(d) + 0.5, PAD.top + ph);
+        ctx.stroke();
+      }
       ctx.setLineDash([]);
       const bw = profileMax / profile.length;
       ctx.fillStyle = "#64d2ff";
@@ -780,7 +787,7 @@ function RingProfileChart({ profile, profileMax, roche }) {
         ctx.fillRect(x0, sy(v), Math.max(1, x1 - x0 - 1), PAD.top + ph - sy(v));
       });
     },
-    [profile, profileMax, roche],
+    [profile, profileMax, roche, rocheRigid],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
@@ -835,11 +842,13 @@ function RingCharts({ charts }) {
             profile={charts.profile}
             profileMax={charts.profileMax}
             roche={charts.roche}
+            rocheRigid={charts.rocheRigid}
           />
           <p className="chart-note">
-            How crowded the grains are at each distance (the shaded band is the planet; the dashed
-            line, the Roche limit). Real rings end near their Roche limit: Saturn's main rings stop
-            at 2.3 Saturn radii, and its small moons start right there.
+            How crowded the grains are at each distance (the shaded band is the planet; dashed, the
+            Roche limits for a fluid moon, red, and a rigid one, orange). Real rings end near their
+            Roche limit: Saturn's main rings stop at 2.3 Saturn radii, and its small moons start
+            right there.
           </p>
         </figure>
         {charts.lagrange && (
