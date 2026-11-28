@@ -162,6 +162,7 @@ const GALAXY_DEFAULTS = {
   accuracy: "balanced",
 };
 const MAX_TIDAL_STARS = 30000;
+const MAX_SELF_GRAVITY_STARS = 10000;
 const TIDAL_DEFAULTS = {
   numberOfParticles: 12000,
   firstType: "Sb",
@@ -170,6 +171,7 @@ const TIDAL_DEFAULTS = {
   secondSize: "equal",
   secondSpin: "with",
   path: "pass",
+  selfGravity: false,
   pericentre: 12, // kpc
   friction: true,
 };
@@ -1492,16 +1494,30 @@ function TidalSetup({ settings, update }) {
         onChange={(v) => update("friction", v === "yes")}
         hint="Real galaxies sit in huge dark matter halos that soak up their orbital energy when they overlap (dynamical friction), so after a pass or two they fall together and merge. Off, you see the bare tidal effect of Toomre's original model."
       />
+      <Select
+        label="Disc stars pull on each other"
+        options={{
+          no: { label: "No: fast, many stars (Toomre's model)" },
+          yes: { label: "Yes: arms and bars can grow (slower)" },
+        }}
+        value={settings.selfGravity ? "yes" : "no"}
+        onChange={(v) => {
+          update("selfGravity", v === "yes");
+          if (v === "yes" && settings.numberOfParticles > MAX_SELF_GRAVITY_STARS)
+            update("numberOfParticles", 8000);
+        }}
+        hint={
+          settings.selfGravity
+            ? "The discs carry their own mass, as real ones do: their gravity turns small ripples into spiral arms, and a passing galaxy can raise a bar or two grand arms (as the Whirlpool's companion is thought to have done). The discs are denser towards the middle, like real ones. Costly: needs a GPU, at most 10,000 stars."
+            : "Each star feels the two galaxies but not the other stars (Toomre & Toomre's model): cheap, so many stars and fine tails, but the discs can't grow arms or bars of their own."
+        }
+      />
       <NumberField
-        label={`Stars (max ${MAX_TIDAL_STARS.toLocaleString()})`}
+        label={`Stars (max ${(settings.selfGravity ? MAX_SELF_GRAVITY_STARS : MAX_TIDAL_STARS).toLocaleString()})`}
         value={settings.numberOfParticles}
-        max={MAX_TIDAL_STARS}
+        max={settings.selfGravity ? MAX_SELF_GRAVITY_STARS : MAX_TIDAL_STARS}
         onChange={(v) => update("numberOfParticles", v)}
       />
-      <small className="hint">
-        Tracer stars feel the galaxies but not each other, so many are cheap: more stars, finer
-        tails.
-      </small>
     </>
   );
 }
@@ -1973,9 +1989,11 @@ function Limits({ mode, charts, settings, running }) {
       ) : mode === "tidal" ? (
         <ul>
           <li>
-            <strong>Stars don't pull.</strong> The disc stars are tracers: they feel the two
-            galaxies but not each other, so the tails can't clump or form spiral arms of their own
-            (Toomre &amp; Toomre's “restricted” model).
+            <strong>Stars don't pull (unless you ask).</strong> By default the disc stars are
+            tracers: they feel the two galaxies but not each other, so the tails can't clump or form
+            spiral arms of their own (Toomre &amp; Toomre's “restricted” model). With “disc stars
+            pull on each other” they do, but the galaxies' bulges and dark halos stay smooth, rigid
+            bodies, and the discs don't pull back on the other galaxy's centre.
           </li>
           <li>
             <strong>Rigid galaxies.</strong> Each galaxy (visible part and dark halo) is one round

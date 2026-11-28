@@ -139,6 +139,11 @@ and Juri Toomre explained tidal tails and bridges in 1972 (`lib/tidal.js`):
   barely does), and the path: a close pass with an adjustable closest
   approach, or straight through the first galaxy's centre (an expanding
   ring, like the Cartwheel).
+- Optional self-gravitating discs: disc stars carry the disc's mass and
+  pull on each other and on the gas (on the GPU, up to 10⁴ stars), the
+  smooth central body keeping only the bulge's share; the discs are
+  exponential and start in balance (Toomre Q ≈ 1.2), so arms and bars can
+  grow, and tides can raise them.
 - Halo friction (optional): a toy dynamical friction damps the galaxies'
   relative motion while their halos overlap, so they fall back and merge;
   momentum is conserved and the energy removed is booked.
