@@ -1,9 +1,10 @@
 # Many Particles Simulation
 
-Interactive many-particle simulations in five tabs: star clusters forming
+Interactive many-particle simulations in six tabs: star clusters forming
 (the landing tab), a galaxy with dark matter, gas and an active nucleus,
-galaxies tearing tidal tails out of each other, and two tabs that tell why
-atoms need quantization (the classical atom, then the Bohr atom).
+galaxies tearing tidal tails out of each other, moons torn into planetary
+rings, and two tabs that tell why atoms need quantization (the classical
+atom, then the Bohr atom).
 
 ## Classical atom
 
@@ -155,6 +156,28 @@ and Juri Toomre explained tidal tails and bridges in 1972 (`lib/tidal.js`):
 A Hubble tuning-fork card in the setup of both galaxy tabs marks the types
 in use, and picks a type when clicked.
 
+## Planetary rings
+
+A moon made of grains orbits a planet (`lib/rings.js`), in the spirit of
+Hyodo, Charnoz et al. (2017) and Crida & Charnoz (2012):
+
+- Grains pull on each other (all pairs, on the GPU) and collide
+  inelastically (adjustable restitution, the lost energy booked as heat);
+  the planet is a fixed point mass whose surface absorbs grains. Planets
+  (Saturn, Uranus, Earth, Mars) and moon materials (ice, porous or solid
+  rock) set the densities.
+- The Roche limit, 2.44·R·(ρ_planet/ρ_moon)^⅓, is drawn but not imposed:
+  a moon inside it is stretched until grains spill through its L1 and L2
+  points and spread into a ring; outside it, it holds.
+- A ring straddling the limit stays a ring inside it, while outside it
+  colliding grains stick (their Hill sphere is bigger than they are) and
+  gather into moonlets: how moons are thought to be born at the edge of
+  Saturn's rings.
+- The biggest body's five Lagrange points are drawn (L1–L3 unstable, L4 and
+  L5 stable); charts show where the grains are over time (biggest body,
+  moonlets, ring, planet) and the ring's radial profile against the Roche
+  limit.
+
 ## Viewing
 
 Drag the frame to move around (in 3D: to rotate; shift-drag or two fingers
@@ -219,6 +242,7 @@ Then open http://localhost:3000.
 - `lib/stellar.js`: stellar evolution (lifetimes, giants, white dwarfs, neutron stars)
 - `lib/sph.js`: galaxy gas (SPH, cooling, star formation, supernova feedback)
 - `lib/agn.js`: the galaxy's central black hole (accretion, luminosity, feedback)
+- `lib/rings.js`: planetary rings (grains, Roche limit, clumps, Lagrange points)
 - `lib/tidal.js`: galaxy encounters (restricted model, galaxy types, gas, halo friction)
 - `components/HubbleFork.js`: the tuning-fork diagram of galaxy types
 - `lib/view.js`: the camera (2D, or 3D with rotation and perspective)

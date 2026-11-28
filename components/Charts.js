@@ -742,6 +742,119 @@ const formatMass = (m) => {
   return `${(m / 10 ** e).toFixed(1)}×10${String(e).replace(/[0-9]/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])}`;
 };
 
+const RING_SERIES = [
+  { key: "biggest", color: "#e8eeff", label: "biggest body" },
+  { key: "moonlets", color: "#ffcc73", label: "other moonlets" },
+  { key: "ring", color: "#64d2ff", label: "loose in the ring" },
+  { key: "planet", color: "#ff7a6b", label: "fell on the planet" },
+];
+
+// Ring profile: grains per unit area at each distance from the planet,
+// with the Roche limit marked.
+function RingProfileChart({ profile, profileMax, roche }) {
+  const ref = useCanvas(
+    (ctx, w, h) => {
+      const { ph, sx } = frame(ctx, w, h, {
+        xLabel: "distance from the planet's centre (planet radii)",
+        yLabel: "grains per area",
+        xTicks: niceTicks(profileMax),
+        xMax: profileMax,
+      });
+      const sy = (v) => PAD.top + ph * (1 - v);
+      // The planet itself.
+      ctx.fillStyle = "rgba(255,255,255,0.06)";
+      ctx.fillRect(sx(0), PAD.top, sx(1) - sx(0), ph);
+      ctx.strokeStyle = "#e67373";
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(sx(roche) + 0.5, PAD.top);
+      ctx.lineTo(sx(roche) + 0.5, PAD.top + ph);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const bw = profileMax / profile.length;
+      ctx.fillStyle = "#64d2ff";
+      profile.forEach((v, b) => {
+        if (v <= 0) return;
+        const x0 = sx(b * bw);
+        const x1 = sx((b + 1) * bw);
+        ctx.fillRect(x0, sy(v), Math.max(1, x1 - x0 - 1), PAD.top + ph - sy(v));
+      });
+    },
+    [profile, profileMax, roche],
+  );
+  return <canvas ref={ref} className="chart-canvas" />;
+}
+
+function RingCharts({ charts }) {
+  if (!charts?.history?.length) {
+    return (
+      <aside className="charts">
+        <section className="panel">
+          <h2>Rings</h2>
+          <p className="hint">
+            Once it runs: where the grains are (in the moon, in moonlets or loose in a ring) over
+            time, and the ring's profile against the Roche limit.
+          </p>
+        </section>
+      </aside>
+    );
+  }
+  return (
+    <aside className="charts">
+      <section className="panel">
+        <div className="chart-header">
+          <h2>Rings</h2>
+        </div>
+        <figure className="chart">
+          <figcaption>
+            <strong>Where the grains are</strong>
+          </figcaption>
+          <HistoryChart
+            history={charts.history}
+            series={RING_SERIES}
+            yLabel="% of grains"
+            xLabel="time (orbits at the Roche limit)"
+          />
+          <p className="chart-note">
+            {RING_SERIES.map((s) => (
+              <span key={s.key} className="swatch-label">
+                <span className="swatch" style={{ background: s.color }} />
+                {s.label}
+              </span>
+            ))}
+            <br />A moon torn apart moves its grains from “biggest body” to “ring”; ring grains
+            clumping outside the Roche limit move into “moonlets”.
+          </p>
+        </figure>
+        <figure className="chart">
+          <figcaption>
+            <strong>Ring profile</strong>
+            <span>Roche limit {charts.roche.toFixed(2)} R</span>
+          </figcaption>
+          <RingProfileChart
+            profile={charts.profile}
+            profileMax={charts.profileMax}
+            roche={charts.roche}
+          />
+          <p className="chart-note">
+            How crowded the grains are at each distance (the shaded band is the planet; the dashed
+            line, the Roche limit). Real rings end near their Roche limit: Saturn's main rings stop
+            at 2.3 Saturn radii, and its small moons start right there.
+          </p>
+        </figure>
+        {charts.lagrange && (
+          <p className="chart-note">
+            The coloured dots around the biggest body are its Lagrange points with the planet: L1
+            and L2 (red, either side of it) are where grains spill out when it is torn; L4 and L5
+            (green, 60° ahead and behind on its orbit) are stable, where co-orbiting grains or moons
+            can stay for good.
+          </p>
+        )}
+      </section>
+    </aside>
+  );
+}
+
 function TidalCharts({ charts }) {
   if (!charts?.history?.length) {
     return (
@@ -960,6 +1073,7 @@ export default function Charts({ mode, charts, radiationOn, running }) {
   if (mode === "gravity") return <GravityCharts charts={charts} />;
   if (mode === "galaxy") return <GalaxyCharts charts={charts} />;
   if (mode === "tidal") return <TidalCharts charts={charts} />;
+  if (mode === "rings") return <RingCharts charts={charts} />;
   return <SpeciesCharts mode={mode} charts={charts} radiationOn={radiationOn} running={running} />;
 }
 

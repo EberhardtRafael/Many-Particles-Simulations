@@ -23,11 +23,14 @@ import { classicalTypes, maxLevelFor } from "../lib/setup";
 import { ENCOUNTERS, GALAXY_TYPES } from "../lib/tidal";
 import { GALAXY_SHAPES } from "../lib/setup";
 import HubbleFork from "./HubbleFork";
+import { MOONS, PLANETS, SCENARIOS, rocheLimit, PLANET_RADIUS } from "../lib/rings";
 import { TIDAL_RGB } from "../lib/diagnostics";
 
 // Stars first: they are the main act, and the tab visitors land on.
 const MODES = {
   gravity: {
+    icon: "✨",
+    tagline: "stars form, age and die",
     label: "Star cluster",
     short: "Cluster",
     summary:
@@ -39,6 +42,8 @@ const MODES = {
     },
   },
   galaxy: {
+    icon: "🌀",
+    tagline: "dark matter, gas, black holes",
     label: "Galaxy",
     short: "Galaxy",
     summary:
@@ -50,6 +55,8 @@ const MODES = {
     },
   },
   tidal: {
+    icon: "💫",
+    tagline: "galaxies collide",
     label: "Tidal tails",
     short: "Tails",
     summary:
@@ -60,7 +67,22 @@ const MODES = {
       tip: "Press Start, then drag to look from different angles.",
     },
   },
+  rings: {
+    icon: "🪐",
+    tagline: "moons torn into rings",
+    label: "Planetary rings",
+    short: "Rings",
+    summary:
+      "A moon made of grains, held together only by its own gravity, orbits a planet. Inside the Roche limit the planet's tide (its stronger pull on the moon's near side than on its far side) beats the moon's gravity and tears it into a ring; outside it, colliding grains stick and ring material gathers back into moonlets. Nothing about the Roche limit is put in by hand: it comes out of gravity and collisions.",
+    intro: {
+      title: "How moons become rings (and rings become moons)",
+      text: "Put a moon inside the dashed Roche limit and watch the planet's tide pull grains out through its Lagrange points until it is a ring; outside the limit, ring grains clump back into moonlets.",
+      tip: "Press Start, then drag to look from other angles.",
+    },
+  },
   classical: {
+    icon: "⚛️",
+    tagline: "why atoms need quantum rules",
     label: "Classical atom",
     short: "Classical atom",
     summary:
@@ -72,6 +94,8 @@ const MODES = {
     },
   },
   atomic: {
+    icon: "💡",
+    tagline: "energy levels and light",
     label: "Bohr atom (semi-classical)",
     short: "Bohr atom",
     summary:
@@ -144,7 +168,17 @@ const TIDAL_DEFAULTS = {
   pericentre: 12, // kpc
   friction: true,
 };
+const MAX_GRAINS = 4000;
+const RINGS_DEFAULTS = {
+  planet: "saturn",
+  moon: "ice",
+  scenario: "inside",
+  distance: 0.8, // Roche limits
+  numberOfParticles: 1000,
+  restitution: 0.5,
+};
 const DEFAULTS = {
+  rings: RINGS_DEFAULTS,
   galaxy: GALAXY_DEFAULTS,
   tidal: TIDAL_DEFAULTS,
   classical: CLASSICAL_DEFAULTS,
@@ -551,7 +585,7 @@ export default function Simulation() {
       ? settings.numberOfNuclei > 0
       : mode === "gravity"
         ? settings.numberOfStars > 1
-        : mode === "galaxy" || mode === "tidal"
+        : mode === "galaxy" || mode === "tidal" || mode === "rings"
           ? settings.numberOfParticles > 1
           : settings.numberOfParticles > 0 && selectedTypes > 0);
 
@@ -585,6 +619,12 @@ export default function Simulation() {
         <span title="Simulated time, and the same in initial crossing times (the time a star takes to cross the cluster).">
           Time: {(stats.simTime * stats.frameMyr).toFixed(2)} Myr (
           {(stats.simTime / 150).toFixed(1)} t<sub>cross</sub>)
+        </span>
+      )}
+      {!isSetup && mode === "rings" && stats.frameSeconds > 0 && (
+        <span title="Simulated time, and in orbits at the Roche limit.">
+          Time: {formatDuration(stats.simTime * stats.frameSeconds)} (
+          {(stats.simTime / stats.rochePeriod).toFixed(1)} orbits)
         </span>
       )}
       {!isSetup && mode === "tidal" && stats.charts?.separation != null && (
@@ -621,6 +661,17 @@ export default function Simulation() {
       onMouseMove={maximized ? showChrome : undefined}
     >
       <header className="topbar">
+        {/* Setup sits at the left, next to the drawer it opens (and Charts
+            at the right, next to its own). */}
+        <button
+          type="button"
+          className={setupOpen ? "drawer-toggle active" : "drawer-toggle"}
+          aria-expanded={setupOpen}
+          aria-controls="setup-drawer"
+          onClick={() => setSetupOpen((o) => !o)}
+        >
+          ⚙<span className="label"> Setup</span>
+        </button>
         <div className="tabs" role="tablist" aria-label="Model">
           {Object.entries(MODES).map(([key, m]) => (
             <button
@@ -631,21 +682,18 @@ export default function Simulation() {
               className={mode === key ? "tab active" : "tab"}
               onClick={() => switchMode(key)}
             >
-              <span className="long">{m.label}</span>
-              <span className="short">{m.short}</span>
+              <span className="tab-icon" aria-hidden="true">
+                {m.icon}
+              </span>
+              <span className="tab-text">
+                <span className="long">{m.label}</span>
+                <span className="short">{m.short}</span>
+                <span className="tagline">{m.tagline}</span>
+              </span>
             </button>
           ))}
         </div>
         <h1>Many Particles Simulation</h1>
-        <button
-          type="button"
-          className={setupOpen ? "drawer-toggle active" : "drawer-toggle"}
-          aria-expanded={setupOpen}
-          aria-controls="setup-drawer"
-          onClick={() => setSetupOpen((o) => !o)}
-        >
-          ⚙<span className="label"> Setup</span>
-        </button>
         <button
           type="button"
           className={chartsOpen ? "drawer-toggle active" : "drawer-toggle"}
@@ -817,6 +865,14 @@ export default function Simulation() {
               ` · ${stats.charts.outside.toLocaleString()} beyond the view`}
           </p>
         )}
+        {!isSetup && mode === "rings" && stats.charts?.shares && (
+          <p className="hint events">
+            Biggest body {(100 * stats.charts.shares.biggest).toFixed(0)}% · other moonlets{" "}
+            {(100 * stats.charts.shares.moonlets).toFixed(0)}% ({stats.charts.moonlets}) · ring{" "}
+            {(100 * stats.charts.shares.ring).toFixed(0)}% · fell on the planet{" "}
+            {(100 * stats.charts.shares.planet).toFixed(0)}% of the grains
+          </p>
+        )}
         {!isSetup && mode === "tidal" && stats.charts?.stars > 0 && (
           <p className="hint events">
             {stats.charts.stars.toLocaleString()} tracer stars · in tails and bridges{" "}
@@ -893,6 +949,8 @@ export default function Simulation() {
                 <GalaxySetup settings={settings} update={update} />
               ) : mode === "tidal" ? (
                 <TidalSetup settings={settings} update={update} />
+              ) : mode === "rings" ? (
+                <RingsSetup settings={settings} update={update} />
               ) : (
                 <GravitySetup settings={settings} update={update} />
               )}
@@ -909,7 +967,7 @@ export default function Simulation() {
                   }
                 />
               )}
-              {mode !== "tidal" && (
+              {mode !== "tidal" && mode !== "rings" && (
                 <Select
                   label="Integration accuracy"
                   options={ACCURACY_LEVELS}
@@ -1243,6 +1301,72 @@ function GalaxyFork({ mode, settings, update, canPick }) {
   );
 }
 
+function RingsSetup({ settings, update }) {
+  const planet = PLANETS[settings.planet] || PLANETS.saturn;
+  const moon = MOONS[settings.moon] || MOONS.ice;
+  const scenario = SCENARIOS[settings.scenario] || SCENARIOS.inside;
+  const roche = rocheLimit(planet, moon) / PLANET_RADIUS;
+  return (
+    <>
+      <Select
+        label="Start with"
+        options={SCENARIOS}
+        value={settings.scenario}
+        onChange={(v) => {
+          update("scenario", v);
+          update("distance", SCENARIOS[v].distance);
+        }}
+        hint={scenario.hint}
+      />
+      <Select
+        label="Planet"
+        options={PLANETS}
+        value={settings.planet}
+        onChange={(v) => update("planet", v)}
+      />
+      <Select
+        label="Moon made of"
+        options={MOONS}
+        value={settings.moon}
+        onChange={(v) => update("moon", v)}
+        hint={`Roche limit: ${roche.toFixed(2)} planet radii = 2.44 × (planet density / moon density)^⅓. A denser moon can come closer before it is torn apart.`}
+      />
+      {settings.scenario !== "ring" && (
+        <Slider
+          label="Moon's distance"
+          min={0.5}
+          max={2}
+          step={0.05}
+          value={settings.distance}
+          onChange={(v) => update("distance", v)}
+          format={(v) => `${v.toFixed(2)} × Roche limit (${(v * roche).toFixed(2)} planet radii)`}
+          hint="Below 1 the planet's tide wins; above it, the moon's own gravity."
+        />
+      )}
+      <NumberField
+        label={`Grains (max ${MAX_GRAINS.toLocaleString()})`}
+        value={settings.numberOfParticles}
+        max={MAX_GRAINS}
+        onChange={(v) => update("numberOfParticles", v)}
+      />
+      <small className="hint">
+        Each grain is a boulder or a clump of ice; real ring particles are centimetres to metres
+        across, and there are trillions.
+      </small>
+      <Slider
+        label="Bounciness of collisions"
+        min={0.1}
+        max={0.9}
+        step={0.05}
+        value={settings.restitution}
+        onChange={(v) => update("restitution", v)}
+        format={(v) => `${Math.round(v * 100)}% of the speed kept`}
+        hint="Icy ring particles lose most of their speed in a collision (Bridges et al. measured ~30–60% kept at ring speeds). Bouncier grains stay stirred up and clump less."
+      />
+    </>
+  );
+}
+
 function TidalSetup({ settings, update }) {
   const encounter = ENCOUNTERS[settings.encounter] || ENCOUNTERS.antennae;
   return (
@@ -1498,6 +1622,14 @@ function GravitySetup({ settings, update }) {
   );
 }
 
+// Seconds as minutes, hours or days.
+const formatDuration = (s) =>
+  s < 3600
+    ? `${Math.round(s / 60)} min`
+    : s < 2 * 86400
+      ? `${(s / 3600).toFixed(1)} h`
+      : `${(s / 86400).toFixed(1)} days`;
+
 const formatMyr = (myr) =>
   myr >= 1000 ? `${(myr / 1000).toFixed(2)} Gyr` : `${Math.round(myr)} Myr`;
 const formatSolarMasses = (m) => {
@@ -1558,6 +1690,36 @@ function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false, originCol
         )}
         <span className="hint">
           view {formatPc(80 / zoom)} × {formatPc(60 / zoom)} kpc
+        </span>
+      </div>
+    );
+  }
+  if (mode === "rings") {
+    const moon = MOONS[settings.moon] || MOONS.ice;
+    const css = (c, k = 1) => `rgb(${c.map((v) => Math.round(v * 255 * k)).join(",")})`;
+    return (
+      <div className="legend" aria-label="Legend">
+        <span>
+          <span className="dot" style={{ background: css(moon.rgb) }} />
+          biggest body
+        </span>
+        <span>
+          <span className="dot" style={{ background: "rgb(255,204,115)" }} />
+          other moonlets
+        </span>
+        <span>
+          <span className="dot" style={{ background: css(moon.rgb, 0.75) }} />
+          loose ring grains
+        </span>
+        <span>
+          <span className="dot" style={{ background: "rgb(230,115,115)" }} />
+          Roche limit (dashed)
+        </span>
+        <span title="Balance points of the planet and the biggest body: L1–L3 unstable, L4 and L5 stable">
+          <span className="dot" style={{ background: "rgb(255,89,77)" }} />
+          L1–L3
+          <span className="dot" style={{ background: "rgb(102,255,128)", marginLeft: 6 }} />
+          L4, L5
         </span>
       </div>
     );
@@ -1703,6 +1865,35 @@ function Limits({ mode, charts, settings, running }) {
           <li>
             <strong>Ever-smaller time steps.</strong> Tighter orbits are faster, so the run slows
             down (“slow motion”) instead of losing accuracy.
+          </li>
+        </ul>
+      ) : mode === "rings" ? (
+        <ul>
+          <li>
+            <strong>Huge grains, few of them.</strong> Thousands of grains stand for trillions of
+            ring particles, and the moon is drawn far bigger than real moons are next to their
+            planets.
+          </li>
+          <li>
+            <strong>A strengthless moon.</strong> The grains hold together by gravity alone, like a
+            pile of sand: real moons near the Roche limit (Phobos, Saturn's Pan) also have some
+            material strength, which lets them survive a little closer.
+          </li>
+          <li>
+            <strong>Smooth, frictionless spheres.</strong> Collisions only slow grains along the
+            line between them (no friction, no spin), so piles behave a bit more like a fluid than
+            real rubble does.
+          </li>
+          <li>
+            <strong>Resting grains.</strong> Grains sitting on each other inside a moon are handled
+            as many tiny collisions, which the step-by-step method follows only approximately: the
+            energy check drifts by a few per cent once moons or moonlets hold together for long, and
+            big intact moons run slower.
+          </li>
+          <li>
+            <strong>A simple planet.</strong> A perfect sphere with no flattening, no moons of its
+            own and no tides raised in it, so rings don't spread or migrate as fast as they would
+            over millions of years.
           </li>
         </ul>
       ) : mode === "tidal" ? (

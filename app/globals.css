@@ -69,7 +69,7 @@ button.link:disabled {
 /* ---- app shell */
 
 :root {
-  --topbar: 56px;
+  --topbar: 72px;
   --drawer-left: min(340px, 100vw);
   --drawer-right: min(400px, 100vw);
 }
@@ -138,12 +138,69 @@ button.link:disabled {
 }
 
 .tab {
-  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: none;
+  font-size: 1.02rem;
   font-weight: 600;
   white-space: nowrap;
+  text-align: left;
+}
+
+.tab:hover:not(.active) {
+  background: #262626;
+}
+
+.tab-icon {
+  font-size: 1.35rem;
+  line-height: 1;
+}
+
+.tab-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.tab .tagline {
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: #9aa8b8;
+}
+
+.tab.active .tagline {
+  color: #c9dcf2;
+}
+
+/* Narrower screens: the title goes first, then the taglines. */
+@media (max-width: 1800px) {
+  .topbar h1 {
+    display: none;
+  }
+
+  .tabs {
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 1250px) {
+  .tab .tagline {
+    display: none;
+  }
+}
+
+@media (max-width: 1100px) {
+  .tab .long {
+    display: none;
+  }
+
+  .tab .short {
+    display: inline;
+  }
 }
 
 .tab.active {
@@ -157,11 +214,22 @@ button.link:disabled {
 @media (max-width: 600px) {
   /* Four tabs on a phone: short labels, wrapping onto two lines if needed. */
   .tab {
-    padding: 4px 7px;
-    font-size: 0.8rem;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 6px;
+    font-size: 0.76rem;
     line-height: 1.15;
     white-space: normal;
-    max-width: 76px;
+    max-width: 66px;
+    text-align: center;
+  }
+
+  .tab-text {
+    align-items: center;
+  }
+
+  .tab-icon {
+    font-size: 1.1rem;
   }
 
   .tab .long,
