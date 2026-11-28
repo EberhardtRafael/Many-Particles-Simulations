@@ -20,16 +20,16 @@ import {
   WORLD_WIDTH,
 } from "../lib/physics";
 import { classicalTypes, maxLevelFor } from "../lib/setup";
-import { ENCOUNTERS, GALAXY_TYPES } from "../lib/tidal";
+import { GALAXY_TYPES, PATHS, SIZES, SPINS } from "../lib/tidal";
 import { GALAXY_SHAPES } from "../lib/setup";
 import HubbleFork from "./HubbleFork";
+import Icon from "./Icons";
 import { MOONS, PLANETS, SCENARIOS, rocheLimit, PLANET_RADIUS } from "../lib/rings";
 import { TIDAL_RGB } from "../lib/diagnostics";
 
 // Stars first: they are the main act, and the tab visitors land on.
 const MODES = {
   gravity: {
-    icon: "✨",
     tagline: "stars form, age and die",
     label: "Star cluster",
     short: "Cluster",
@@ -42,7 +42,6 @@ const MODES = {
     },
   },
   galaxy: {
-    icon: "🌀",
     tagline: "dark matter, gas, black holes",
     label: "Galaxy",
     short: "Galaxy",
@@ -55,7 +54,6 @@ const MODES = {
     },
   },
   tidal: {
-    icon: "💫",
     tagline: "galaxies collide",
     label: "Tidal tails",
     short: "Tails",
@@ -63,12 +61,11 @@ const MODES = {
       "Two galaxies of your chosen types pass close by. The pull of each one stretches the other's disc: stars on the far side and the near side are pulled differently, and the difference (the tide) flings them into long tails and bridges. Each galaxy is one moving body (its visible core inside a 10¹² M☉ dark matter halo); its stars are tracers that feel both galaxies, as in Toomre & Toomre's classic 1972 model.",
     intro: {
       title: "How galaxies grow tails",
-      text: "Two disc galaxies swing past each other. Their tides pull long streams of stars out of both discs, then the galaxies fall back together and merge.",
+      text: "Two galaxies swing past each other. Their tides pull long streams of stars out of their discs, then the galaxies fall back together and merge.",
       tip: "Press Start, then drag to look from different angles.",
     },
   },
   rings: {
-    icon: "🪐",
     tagline: "moons torn into rings",
     label: "Planetary rings",
     short: "Rings",
@@ -81,7 +78,6 @@ const MODES = {
     },
   },
   classical: {
-    icon: "⚛️",
     tagline: "why atoms need quantum rules",
     label: "Classical atom",
     short: "Classical atom",
@@ -94,7 +90,6 @@ const MODES = {
     },
   },
   atomic: {
-    icon: "💡",
     tagline: "energy levels and light",
     label: "Bohr atom (semi-classical)",
     short: "Bohr atom",
@@ -162,9 +157,12 @@ const GALAXY_DEFAULTS = {
 const MAX_TIDAL_STARS = 30000;
 const TIDAL_DEFAULTS = {
   numberOfParticles: 12000,
-  encounter: "antennae",
   firstType: "Sb",
+  firstSpin: "with",
   secondType: "Sc",
+  secondSize: "equal",
+  secondSpin: "with",
+  path: "pass",
   pericentre: 12, // kpc
   friction: true,
 };
@@ -670,7 +668,8 @@ export default function Simulation() {
           aria-controls="setup-drawer"
           onClick={() => setSetupOpen((o) => !o)}
         >
-          ⚙<span className="label"> Setup</span>
+          <Icon name="setup" size={18} />
+          <span className="label">Setup</span>
         </button>
         <div className="tabs" role="tablist" aria-label="Model">
           {Object.entries(MODES).map(([key, m]) => (
@@ -682,8 +681,8 @@ export default function Simulation() {
               className={mode === key ? "tab active" : "tab"}
               onClick={() => switchMode(key)}
             >
-              <span className="tab-icon" aria-hidden="true">
-                {m.icon}
+              <span className="tab-icon">
+                <Icon name={key} size={22} />
               </span>
               <span className="tab-text">
                 <span className="long">{m.label}</span>
@@ -701,7 +700,8 @@ export default function Simulation() {
           aria-controls="charts-drawer"
           onClick={() => setChartsOpen((o) => !o)}
         >
-          📈<span className="label"> Charts</span>
+          <Icon name="charts" size={18} />
+          <span className="label">Charts</span>
         </button>
       </header>
 
@@ -716,20 +716,20 @@ export default function Simulation() {
           {isSetup ? (
             <>
               <button className="primary" onClick={start} disabled={!canStart}>
-                ▶ Start simulation
+                ▶︎ Start simulation
               </button>
-              <span className="hint">Set the initial conditions in ⚙ Setup, then press Start.</span>
+              <span className="hint">Set the initial conditions in Setup, then press Start.</span>
             </>
           ) : (
             <>
               <button className="primary" onClick={togglePause}>
-                {phase === "running" ? "⏸ Pause" : "▶ Resume"}
+                {phase === "running" ? "⏸︎ Pause" : "▶︎ Resume"}
               </button>
               <button onClick={() => send({ type: "step" })} disabled={phase === "running"}>
-                ⏭ Step
+                ⏭︎ Step
               </button>
-              <button onClick={restart}>↺ Restart</button>
-              <button onClick={reset}>⚙ New setup</button>
+              <button onClick={restart}>↺︎ Restart</button>
+              <button onClick={reset}>New setup</button>
             </>
           )}
         </div>
@@ -817,7 +817,7 @@ export default function Simulation() {
                     : "Centre the view on the box (or double-click the frame). Drag the frame to look around."
                 }
               >
-                ⌖<span className="label"> Center</span>
+                ⌖︎<span className="label"> Center</span>
               </button>
               <button
                 type="button"
@@ -829,7 +829,7 @@ export default function Simulation() {
                     : "Fill the screen with the simulation"
                 }
               >
-                {maximized ? "⤡" : "⤢"}
+                {maximized ? "⤡︎" : "⤢︎"}
               </button>
               {maximized && (
                 <button
@@ -838,7 +838,7 @@ export default function Simulation() {
                   onClick={() => setChartsOpen((o) => !o)}
                   title="Show or hide the charts"
                 >
-                  📈
+                  <Icon name="charts" size={16} />
                 </button>
               )}
             </div>
@@ -978,7 +978,7 @@ export default function Simulation() {
               )}
             </fieldset>
             {!isSetup && (
-              <p className="hint">Locked while running. Press ⚙ New setup to change them.</p>
+              <p className="hint">Locked while running. Press New setup to change them.</p>
             )}
           </Section>
 
@@ -1063,16 +1063,17 @@ export default function Simulation() {
           aria-controls="setup-drawer"
           onClick={() => setSetupOpen((o) => !o)}
         >
-          <span aria-hidden="true">⚙</span>Setup
+          <Icon name="setup" size={20} />
+          Setup
         </button>
         {isSetup ? (
           <button className="bar-btn primary wide" onClick={start} disabled={!canStart}>
-            <span aria-hidden="true">▶</span>Start
+            <span aria-hidden="true">▶︎</span>Start
           </button>
         ) : (
           <>
             <button className="bar-btn primary" onClick={togglePause}>
-              <span aria-hidden="true">{phase === "running" ? "⏸" : "▶"}</span>
+              <span aria-hidden="true">{phase === "running" ? "⏸︎" : "▶︎"}</span>
               {phase === "running" ? "Pause" : "Resume"}
             </button>
             <button
@@ -1080,13 +1081,13 @@ export default function Simulation() {
               onClick={() => send({ type: "step" })}
               disabled={phase === "running"}
             >
-              <span aria-hidden="true">⏭</span>Step
+              <span aria-hidden="true">⏭︎</span>Step
             </button>
             <button className="bar-btn" onClick={restart}>
-              <span aria-hidden="true">↺</span>Restart
+              <span aria-hidden="true">↺︎</span>Restart
             </button>
             <button className="bar-btn" onClick={reset}>
-              <span aria-hidden="true">✎</span>New
+              <span aria-hidden="true">✎︎</span>New
             </button>
           </>
         )}
@@ -1296,7 +1297,7 @@ function GalaxyFork({ mode, settings, update, canPick }) {
           ? (code, test) => (test ? !!CODE_TYPE(code) : update("firstType", CODE_TYPE(code)))
           : null
       }
-      caption="Blue ring: the first (or big) galaxy; orange: the second. Click a shape to give it to the first galaxy. Bars don't form here (the stars don't pull on each other); collisions of disc galaxies tend to leave an elliptical behind."
+      caption="Blue ring: the first galaxy; orange: the second. Click a shape to give it to the first galaxy. Bars don't form here (the stars don't pull on each other); collisions of disc galaxies tend to leave an elliptical behind."
     />
   );
 }
@@ -1367,58 +1368,77 @@ function RingsSetup({ settings, update }) {
   );
 }
 
+// Encounter setup: each galaxy's type (and the second one's size), which
+// way each disc turns, then the path. Turning only applies to galaxies with
+// a disc (an elliptical has none).
+const GAS_HINT =
+  "Ellipticals and lenticulars bring no gas (a “dry” merger); spirals and irregulars bring gas that the encounter squeezes into new stars (a “wet” merger).";
+const SPIN_HINT =
+  "Toomre's key result: a disc turning the same way as the orbit is torn into long tails (its stars move along with the passing galaxy and feel its pull for longer); one turning against it barely is.";
+
 function TidalSetup({ settings, update }) {
-  const encounter = ENCOUNTERS[settings.encounter] || ENCOUNTERS.antennae;
+  const hasDisc = (t) => t !== "E";
+  const path = PATHS[settings.path] || PATHS.pass;
   return (
     <>
+      <h3 className="field-group">First galaxy</h3>
       <Select
-        label="Encounter"
-        options={ENCOUNTERS}
-        value={settings.encounter}
-        onChange={(v) => {
-          update("encounter", v);
-          for (const [key, value] of Object.entries(ENCOUNTERS[v].suggest || {}))
-            update(key, value);
-        }}
-        hint={encounter.hint}
-      />
-      <Select
-        label={
-          encounter.galaxies[0].disc > encounter.galaxies[1].disc ? "Big galaxy" : "First galaxy"
-        }
+        label="Type"
         options={GALAXY_TYPES}
         value={settings.firstType}
         onChange={(v) => update("firstType", v)}
       />
+      {hasDisc(settings.firstType) && (
+        <Select
+          label="Its disc turns"
+          options={SPINS}
+          value={settings.firstSpin}
+          onChange={(v) => update("firstSpin", v)}
+        />
+      )}
+
+      <h3 className="field-group">Second galaxy</h3>
       <Select
-        label={
-          encounter.galaxies[0].disc > encounter.galaxies[1].disc ? "Small galaxy" : "Second galaxy"
-        }
+        label="Type"
         options={GALAXY_TYPES}
         value={settings.secondType}
         onChange={(v) => update("secondType", v)}
-        hint="Ellipticals and lenticulars bring no gas (“dry” mergers); spirals and irregulars bring gas that the encounter squeezes into new stars (“wet” mergers)."
       />
-      <NumberField
-        label={`Stars (max ${MAX_TIDAL_STARS.toLocaleString()})`}
-        value={settings.numberOfParticles}
-        max={MAX_TIDAL_STARS}
-        onChange={(v) => update("numberOfParticles", v)}
+      <Select
+        label="Size"
+        options={SIZES}
+        value={settings.secondSize}
+        onChange={(v) => update("secondSize", v)}
       />
-      <small className="hint">
-        Tracer stars feel the galaxies but not each other, so many are cheap: more stars, finer
-        tails.
-      </small>
-      {encounter.orbit !== "headOn" && (
+      {hasDisc(settings.secondType) && (
+        <Select
+          label="Its disc turns"
+          options={SPINS}
+          value={settings.secondSpin}
+          onChange={(v) => update("secondSpin", v)}
+          hint={SPIN_HINT}
+        />
+      )}
+      <small className="hint">{GAS_HINT}</small>
+
+      <h3 className="field-group">The encounter</h3>
+      <Select
+        label="Path"
+        options={PATHS}
+        value={settings.path}
+        onChange={(v) => update("path", v)}
+        hint={path.hint}
+      />
+      {settings.path !== "headOn" && (
         <Slider
           label="Closest approach"
-          min={5}
+          min={2}
           max={40}
           step={1}
           value={settings.pericentre}
           onChange={(v) => update("pericentre", v)}
           format={(v) => `${v} kpc`}
-          hint="Each disc is 11 kpc across its radius. Close passes tear long tails; distant ones only raise gentle arms."
+          hint="A big disc is 11 kpc across its radius. Close passes tear long tails, and the galaxies merge sooner; distant ones only raise gentle arms."
         />
       )}
       <Select
@@ -1431,6 +1451,16 @@ function TidalSetup({ settings, update }) {
         onChange={(v) => update("friction", v === "yes")}
         hint="Real galaxies sit in huge dark matter halos that soak up their orbital energy when they overlap (dynamical friction), so after a pass or two they fall together and merge. Off, you see the bare tidal effect of Toomre's original model."
       />
+      <NumberField
+        label={`Stars (max ${MAX_TIDAL_STARS.toLocaleString()})`}
+        value={settings.numberOfParticles}
+        max={MAX_TIDAL_STARS}
+        onChange={(v) => update("numberOfParticles", v)}
+      />
+      <small className="hint">
+        Tracer stars feel the galaxies but not each other, so many are cheap: more stars, finer
+        tails.
+      </small>
     </>
   );
 }

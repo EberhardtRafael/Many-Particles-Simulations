@@ -133,11 +133,12 @@ and Juri Toomre explained tidal tails and bridges in 1972 (`lib/tidal.js`):
 - Its disc stars are massless tracers on circular orbits: they feel both
   galaxies but not each other, so tens of thousands cost little (direct
   sums over two bodies, on the CPU).
-- Presets: two equal prograde discs (long twin tails, like the Antennae),
-  prograde against retrograde (only the prograde disc is torn), a small
-  companion passing (a tail and a bridge, like the Whirlpool), and a
-  companion dropped through the centre (an expanding ring, like the
-  Cartwheel). Adjustable closest approach.
+- Independent controls: each galaxy's type, the second one's size (equal,
+  or a small companion), which way each disc turns relative to the orbit
+  (with it, prograde, it grows long tails; against it, retrograde, it
+  barely does), and the path: a close pass with an adjustable closest
+  approach, or straight through the first galaxy's centre (an expanding
+  ring, like the Cartwheel).
 - Halo friction (optional): a toy dynamical friction damps the galaxies'
   relative motion while their halos overlap, so they fall back and merge;
   momentum is conserved and the energy removed is booked.

@@ -156,8 +156,22 @@ button.link:disabled {
 }
 
 .tab-icon {
-  font-size: 1.35rem;
-  line-height: 1;
+  display: flex;
+  color: #8a96a6;
+}
+
+.tab.active .tab-icon {
+  color: #e6eef8;
+}
+
+.drawer-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon {
+  flex: none;
 }
 
 .tab-text {
@@ -228,9 +242,7 @@ button.link:disabled {
     align-items: center;
   }
 
-  .tab-icon {
-    font-size: 1.1rem;
-  }
+
 
   .tab .long,
   .drawer-toggle .label,
@@ -1221,4 +1233,21 @@ fieldset:disabled {
 
 .hubble-fork figcaption {
   margin-top: 6px;
+}
+
+.field-group {
+  margin: 14px 0 -2px;
+  padding-top: 10px;
+  border-top: 1px solid #2a2a2a;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8f9bab;
+}
+
+.field-group:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
 }
