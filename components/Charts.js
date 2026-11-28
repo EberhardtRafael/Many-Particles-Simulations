@@ -779,6 +779,24 @@ function TidalCharts({ charts }) {
             centres settle into one: a merger.
           </p>
         </figure>
+        {charts.gas && (
+          <figure className="chart">
+            <figcaption>
+              <strong>Star formation rate</strong>
+              <span>{last.sfr.toFixed(1)} M☉/yr</span>
+            </figcaption>
+            <HistoryChart
+              history={charts.history}
+              series={[{ key: "sfr", color: "#64d2ff" }]}
+              yLabel="M☉ per year"
+              xLabel="time (Gyr)"
+            />
+            <p className="chart-note">
+              Watch it jump at each close pass: the encounter squeezes the gas (the Milky Way today
+              makes about 1–2 M☉ of stars a year).
+            </p>
+          </figure>
+        )}
         <figure className="chart">
           <figcaption>
             <strong>Stars pulled out</strong>
