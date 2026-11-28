@@ -107,6 +107,13 @@ It stays a toy on purpose: at most 10⁴ particles with direct gravity, and
 simple recipes for cooling, star formation and feedback; with gas the energy
 check drifts by a few per cent.
 
+- **Types** (`GALAXY_SHAPES` in `lib/setup.js`): a calm disc (Sb, the
+  default), a spiral (Sc) and a barred spiral (SBb), whose arms and bar are
+  not drawn in but grow by themselves from a cold disc (Toomre Q ≈ 1; the
+  barred one with a less concentrated halo, so the disc dominates its
+  centre), a lenticular (S0: big bulge, hot disc) and an elliptical (old
+  stars on randomly tilted orbits). Arms and bars need ≥ 8,000 particles; arms show mostly in the gas and the young stars it forms.
+
 Stars and galaxies fly free: only the charges of the atom tabs bounce off the
 frame's walls.
 
@@ -133,9 +140,20 @@ and Juri Toomre explained tidal tails and bridges in 1972 (`lib/tidal.js`):
 - Halo friction (optional): a toy dynamical friction damps the galaxies'
   relative motion while their halos overlap, so they fall back and merge;
   momentum is conserved and the energy removed is booked.
-- Charts: the distance between the galaxies over time, and the share of
-  stars in tails and bridges or captured by the other galaxy. Stars are
-  coloured by the galaxy they came from.
+- Galaxy types for each galaxy along Hubble's sequence: elliptical,
+  lenticular, Sa, Sb, Sc and irregular, mixing an old spheroid (stars on
+  randomly tilted orbits), a disc of stars of all ages and a disc of gas.
+- Gas (the Galaxy tab's SPH: pressure, shocks, fast cooling, star
+  formation, supernovae) with its own gravity, on the GPU when there is one;
+  the encounters squeeze it into starbursts about twice the quiet rate, and
+  a gas-rich dwarf falling into an elliptical lights it up with young stars.
+- Charts: the distance between the galaxies over time, the star formation
+  rate, and the share of stars in tails and bridges or captured by the
+  other galaxy. Stars coloured by age, or (Origin colours) by the galaxy
+  they came from.
+
+A Hubble tuning-fork card in the setup of both galaxy tabs marks the types
+in use, and picks a type when clicked.
 
 ## Viewing
 
@@ -201,7 +219,8 @@ Then open http://localhost:3000.
 - `lib/stellar.js`: stellar evolution (lifetimes, giants, white dwarfs, neutron stars)
 - `lib/sph.js`: galaxy gas (SPH, cooling, star formation, supernova feedback)
 - `lib/agn.js`: the galaxy's central black hole (accretion, luminosity, feedback)
-- `lib/tidal.js`: galaxy encounters (restricted model, halo friction)
+- `lib/tidal.js`: galaxy encounters (restricted model, galaxy types, gas, halo friction)
+- `components/HubbleFork.js`: the tuning-fork diagram of galaxy types
 - `lib/view.js`: the camera (2D, or 3D with rotation and perspective)
 
 The original Create React App version and its backups are kept in the

@@ -20,7 +20,9 @@ import {
   WORLD_WIDTH,
 } from "../lib/physics";
 import { classicalTypes, maxLevelFor } from "../lib/setup";
-import { ENCOUNTERS } from "../lib/tidal";
+import { ENCOUNTERS, GALAXY_TYPES } from "../lib/tidal";
+import { GALAXY_SHAPES } from "../lib/setup";
+import HubbleFork from "./HubbleFork";
 import { TIDAL_RGB } from "../lib/diagnostics";
 
 // Stars first: they are the main act, and the tab visitors land on.
@@ -51,7 +53,7 @@ const MODES = {
     label: "Tidal tails",
     short: "Tails",
     summary:
-      "Two galaxies pass close by. The pull of each one stretches the other's disc: stars on the far side and the near side are pulled differently, and the difference (the tide) flings them into long tails and bridges. Each galaxy is one moving body (its visible core inside a 10¹² M☉ dark matter halo); its stars are tracers that feel both galaxies, as in Toomre & Toomre's classic 1972 model.",
+      "Two galaxies of your chosen types pass close by. The pull of each one stretches the other's disc: stars on the far side and the near side are pulled differently, and the difference (the tide) flings them into long tails and bridges. Each galaxy is one moving body (its visible core inside a 10¹² M☉ dark matter halo); its stars are tracers that feel both galaxies, as in Toomre & Toomre's classic 1972 model.",
     intro: {
       title: "How galaxies grow tails",
       text: "Two disc galaxies swing past each other. Their tides pull long streams of stars out of both discs, then the galaxies fall back together and merge.",
@@ -125,6 +127,7 @@ const GRAVITY_DEFAULTS = {
 };
 const MAX_GALAXY_PARTICLES = 10000;
 const GALAXY_DEFAULTS = {
+  type: "disc",
   numberOfParticles: 2000,
   discMass: 5, // 10¹⁰ M☉
   darkMatter: true,
@@ -136,6 +139,8 @@ const MAX_TIDAL_STARS = 30000;
 const TIDAL_DEFAULTS = {
   numberOfParticles: 12000,
   encounter: "antennae",
+  firstType: "Sb",
+  secondType: "Sc",
   pericentre: 12, // kpc
   friction: true,
 };
@@ -698,6 +703,17 @@ export default function Simulation() {
           )}
           {!isSetup && (
             <div className="view-controls" role="group" aria-label="View">
+              {mode === "tidal" && (
+                <button
+                  type="button"
+                  className={playback.originColors ? "active" : ""}
+                  aria-pressed={!!playback.originColors}
+                  onClick={() => updatePlayback("originColors", !playback.originColors)}
+                  title="Colour every star by the galaxy it started in (blue: first, orange: second), to see who ends up where"
+                >
+                  Origin colours
+                </button>
+              )}
               {mode === "galaxy" && (
                 <>
                   <button
@@ -786,6 +802,7 @@ export default function Simulation() {
         <Legend
           mode={mode}
           velocityMap={!!playback.velocityMap}
+          originColors={!!playback.originColors}
           zoom={zoom}
           nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)}
           settings={activeSettings}
@@ -906,6 +923,12 @@ export default function Simulation() {
               <p className="hint">Locked while running. Press ⚙ New setup to change them.</p>
             )}
           </Section>
+
+          {(mode === "galaxy" || mode === "tidal") && (
+            <Section title="Galaxy types: Hubble's tuning fork" defaultOpen>
+              <GalaxyFork mode={mode} settings={settings} update={update} canPick={isSetup} />
+            </Section>
+          )}
 
           <Section title="Playback">
             <div className="fields">
@@ -1177,6 +1200,49 @@ function AtomicSetup({ settings, update }) {
   );
 }
 
+// Hubble's tuning fork, marking the types in use; clicking a type picks it
+// (Galaxy tab: its type; Tidal tails: the first galaxy's type).
+const SHAPE_CODE = { disc: "Sb", spiral: "Sc", barred: "SBb", lenticular: "S0", elliptical: "E3" };
+const CODE_SHAPE = (code) =>
+  code.startsWith("SB")
+    ? "barred"
+    : code.startsWith("E")
+      ? "elliptical"
+      : { S0: "lenticular", Sa: "disc", Sb: "disc", Sc: "spiral" }[code];
+const typeCode = (t) => (t === "E" ? "E3" : t);
+const CODE_TYPE = (code) =>
+  code.startsWith("SB") ? null : code.startsWith("E") ? "E" : code in GALAXY_TYPES ? code : null;
+
+function GalaxyFork({ mode, settings, update, canPick }) {
+  if (mode === "galaxy") {
+    return (
+      <HubbleFork
+        marks={{ [SHAPE_CODE[settings.type] || "Sb"]: true }}
+        onPick={
+          canPick
+            ? (code, test) =>
+                test ? !!CODE_SHAPE(code) : pickGalaxyShape(CODE_SHAPE(code), settings, update)
+            : null
+        }
+        caption="Hubble sorted galaxies from round ellipticals (E0) to flat ones (E6), lenticulars (S0), then spirals with ever smaller bulges and looser arms (Sa → Sc), with or without a bar (SB). The shape doesn't tell the age: it reflects how the galaxy formed and what happened to it since. Click a shape to build it (Sa and Sb: the calm disc; irregulars: try the Tidal tails tab)."
+      />
+    );
+  }
+  const a = typeCode(settings.firstType);
+  const b = typeCode(settings.secondType);
+  return (
+    <HubbleFork
+      marks={a === b ? { [a]: "both" } : { [a]: "first", [b]: "second" }}
+      onPick={
+        canPick
+          ? (code, test) => (test ? !!CODE_TYPE(code) : update("firstType", CODE_TYPE(code)))
+          : null
+      }
+      caption="Blue ring: the first (or big) galaxy; orange: the second. Click a shape to give it to the first galaxy. Bars don't form here (the stars don't pull on each other); collisions of disc galaxies tend to leave an elliptical behind."
+    />
+  );
+}
+
 function TidalSetup({ settings, update }) {
   const encounter = ENCOUNTERS[settings.encounter] || ENCOUNTERS.antennae;
   return (
@@ -1185,8 +1251,29 @@ function TidalSetup({ settings, update }) {
         label="Encounter"
         options={ENCOUNTERS}
         value={settings.encounter}
-        onChange={(v) => update("encounter", v)}
+        onChange={(v) => {
+          update("encounter", v);
+          for (const [key, value] of Object.entries(ENCOUNTERS[v].suggest || {}))
+            update(key, value);
+        }}
         hint={encounter.hint}
+      />
+      <Select
+        label={
+          encounter.galaxies[0].disc > encounter.galaxies[1].disc ? "Big galaxy" : "First galaxy"
+        }
+        options={GALAXY_TYPES}
+        value={settings.firstType}
+        onChange={(v) => update("firstType", v)}
+      />
+      <Select
+        label={
+          encounter.galaxies[0].disc > encounter.galaxies[1].disc ? "Small galaxy" : "Second galaxy"
+        }
+        options={GALAXY_TYPES}
+        value={settings.secondType}
+        onChange={(v) => update("secondType", v)}
+        hint="Ellipticals and lenticulars bring no gas (“dry” mergers); spirals and irregulars bring gas that the encounter squeezes into new stars (“wet” mergers)."
       />
       <NumberField
         label={`Stars (max ${MAX_TIDAL_STARS.toLocaleString()})`}
@@ -1224,9 +1311,30 @@ function TidalSetup({ settings, update }) {
   );
 }
 
+// Galaxy tab: pick a type; ellipticals and lenticulars come without gas, and
+// arms and bars need enough particles to grow.
+function pickGalaxyShape(v, settings, update) {
+  update("type", v);
+  // Ellipticals and lenticulars have (almost) no gas, and a bar grows
+  // fastest (and cheapest) in stars alone; spiral arms show mostly in gas
+  // and the young stars it forms there.
+  if (v === "spiral") update("gas", "disc");
+  else if (v !== "disc") update("gas", "none");
+  if ((v === "spiral" || v === "barred") && settings.numberOfParticles < 8000)
+    update("numberOfParticles", 8000);
+}
+
 function GalaxySetup({ settings, update }) {
+  const shape = GALAXY_SHAPES[settings.type] || GALAXY_SHAPES.disc;
   return (
     <>
+      <Select
+        label="Type"
+        options={GALAXY_SHAPES}
+        value={settings.type}
+        onChange={(v) => pickGalaxyShape(v, settings, update)}
+        hint={shape.hint}
+      />
       <NumberField
         label={`Particles (max ${MAX_GALAXY_PARTICLES.toLocaleString()})`}
         value={settings.numberOfParticles}
@@ -1399,7 +1507,7 @@ const formatSolarMasses = (m) => {
 
 const formatPc = (v) => (v >= 10 ? Math.round(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2));
 
-function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false }) {
+function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false, originColors = false }) {
   if (mode === "galaxy") {
     return (
       <div className="legend" aria-label="Legend">
@@ -1456,20 +1564,42 @@ function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false }) {
   }
   if (mode === "tidal") {
     const css = (c) => `rgb(${c.map((v) => Math.round(v * 255)).join(",")})`;
+    const gas = [settings.firstType, settings.secondType].some((t) => GALAXY_TYPES[t]?.gas > 0);
     return (
       <div className="legend" aria-label="Legend">
-        {TIDAL_RGB.map(([inner, outer], k) => (
-          <span key={k} className="legend-ages">
-            {k === 0 ? "first galaxy:" : "second:"}
-            <span className="dot" style={{ background: css(inner) }} />
-            inner disc
-            <span className="dot" style={{ background: css(outer) }} />
-            outer
+        {originColors ? (
+          TIDAL_RGB.map(([inner, outer], k) => (
+            <span key={k} className="legend-ages">
+              {k === 0 ? "first galaxy:" : "second:"}
+              <span className="dot" style={{ background: css(inner) }} />
+              inner
+              <span className="dot" style={{ background: css(outer) }} />
+              outer
+            </span>
+          ))
+        ) : (
+          <span className="legend-ages" title="Stars coloured by age">
+            stars:
+            <span className="dot" style={{ background: "rgb(166,204,255)" }} />
+            newborn
+            <span className="dot" style={{ background: "rgb(255,237,199)" }} />
+            middle-aged
+            <span className="dot" style={{ background: "rgb(255,153,102)" }} />
+            old
           </span>
-        ))}
+        )}
+        {gas && !originColors && (
+          <span className="legend-ages" title="Gas glows: brighter where it is denser">
+            gas:
+            <span className="dot glow" style={{ background: "rgb(115,153,217)" }} />
+            cold
+            <span className="dot glow" style={{ background: "rgb(255,89,153)" }} />
+            lit by young stars
+          </span>
+        )}
         <span>
-          <span className="dot glow" style={{ background: "rgb(255,237,204)" }} />
-          centre (halo and bulge)
+          <span className="dot glow" style={{ background: "rgb(255,230,191)" }} />
+          galaxy centre{gas ? " · supernovae flash" : ""}
         </span>
         <span className="hint">
           view {formatPc(80 / zoom)} × {formatPc(60 / zoom)} kpc
@@ -1592,8 +1722,11 @@ function Limits({ mode, charts, settings, running }) {
             standing in for dynamical friction from billions of dark matter particles.
           </li>
           <li>
-            <strong>No gas.</strong> Real encounters squeeze gas into bursts of star formation (try
-            the Galaxy tab for gas).
+            <strong>Gas by recipe.</strong> Gas has pressure, shocks, its own gravity, fast cooling
+            and the Galaxy tab's star formation and supernova recipes, but it is coarse (each gas
+            particle is millions of suns). Real mergers funnel more gas to the centres, because
+            their stars form bars that drain the gas's spin; here only the gas pulls on itself, so
+            starbursts are milder (about 2× instead of up to 10×).
           </li>
         </ul>
       ) : mode === "galaxy" ? (
@@ -1601,6 +1734,11 @@ function Limits({ mode, charts, settings, running }) {
           <li>
             <strong>Toy scale.</strong> At most 10⁴ particles, each a population of millions of
             stars; real galaxy simulations use billions on supercomputers.
+          </li>
+          <li>
+            <strong>Grainy arms and bars.</strong> Spiral arms and bars grow by themselves from the
+            disc's gravity, but with 10⁴ particles the disc is grainy: arms are patchy and noisier
+            than in a real galaxy, and the bar may come sooner or later than it would.
           </li>
           <li>
             <strong>A fixed halo.</strong> The dark matter is a smooth, unmoving mass distribution

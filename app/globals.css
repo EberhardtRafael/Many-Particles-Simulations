@@ -1097,3 +1097,60 @@ fieldset:disabled {
   color: #ffdd88;
   font-size: 0.88rem;
 }
+
+.hubble-fork {
+  margin: 0;
+}
+
+.hubble-fork svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #0b0b0d;
+  border-radius: 8px;
+}
+
+.hubble-fork .hf-line {
+  stroke: #444;
+  stroke-width: 2;
+  fill: none;
+}
+
+.hubble-fork .hf-hit {
+  fill: transparent;
+}
+
+.hubble-fork .hf-item.pickable {
+  cursor: pointer;
+}
+
+.hubble-fork .hf-item.pickable:hover .hf-hit,
+.hubble-fork .hf-item.pickable:focus-visible .hf-hit {
+  fill: rgba(255, 255, 255, 0.07);
+}
+
+.hubble-fork .hf-mark {
+  fill: none;
+  stroke-width: 1.8;
+}
+
+.hubble-fork .hf-mark.first {
+  stroke: #64a8ff;
+}
+
+.hubble-fork .hf-mark.second {
+  stroke: #ff9f6b;
+}
+
+.hubble-fork .hf-mark.both {
+  stroke: #ffd479;
+}
+
+.hubble-fork .hf-label {
+  fill: #bbb;
+  font-size: 11px;
+}
+
+.hubble-fork figcaption {
+  margin-top: 6px;
+}
