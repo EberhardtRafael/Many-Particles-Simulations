@@ -1,5 +1,9 @@
 # Many Particles Simulation
 
+<a href="https://www.sarate.com.br">
+  <img src="docs/hero-galaxy.webp" width="100%" alt="A hot cloud of gas cools, collapses and spins up into a bright, star-forming galaxy, in the Galaxy tab">
+</a>
+
 Interactive many-particle simulations in six tabs: star clusters forming
 (the landing tab), a galaxy with dark matter, gas and an active nucleus,
 galaxies tearing tidal tails out of each other, moons torn into planetary
@@ -13,6 +17,8 @@ OffscreenCanvas. WebGL2 is used when available, for drawing and for the
 all-pairs forces; without it the app falls back to a 2D canvas and CPU forces.
 
 ## Star cluster
+
+![Four clumps of stars fall together and merge into one star cluster](docs/demo-star-cluster.webp)
 
 Newtonian gravity only, no relativity, in physical units
 (1 px = 0.01 pc, masses in M☉, time in Myr). Start from a cold collapse, merging
@@ -92,6 +98,8 @@ frame's walls.
 
 ## Tidal tails
 
+![Two disc galaxies swing past each other and tear long tidal tails out of each other's discs](docs/demo-tidal-tails.webp)
+
 Two galaxies swing past each other, in the restricted model with which Alar
 and Juri Toomre explained tidal tails and bridges in 1972 (`lib/tidal.js`):
 
@@ -136,6 +144,8 @@ in use, and picks a type when clicked.
 
 ## Planetary rings
 
+![A moon inside the Roche limit is stretched, torn into a stream of grains, and spread into a ring around the planet](docs/demo-planetary-rings.webp)
+
 A moon made of grains orbits a planet (`lib/rings.js`), in the spirit of
 Hyodo, Charnoz et al. (2017) and Crida & Charnoz (2012):
 
@@ -167,6 +177,8 @@ Hyodo, Charnoz et al. (2017) and Crida & Charnoz (2012):
 
 ## Classical atom
 
+![Electrons and protons as classical point charges, pairing up and radiating](docs/demo-classical-atom.webp)
+
 Point charges with Coulomb forces (plus gravity, at the real ratio
 ke·e² / (G·mp²) ≈ 1.24 × 10³⁶, so it's invisible whenever charges are present).
 Electrons and protons bind into classical "atoms", which run into all of
@@ -180,6 +192,8 @@ classical physics' problems:
 - **Ever-smaller time steps.** Tighter orbits are faster, and the run slows down.
 
 ## Bohr atom (semi-classical)
+
+![A hydrogen gas in the Bohr model: atoms drawn by the size of their energy level, among free protons and electrons](docs/demo-bohr-atom.webp)
 
 Hydrogen with Bohr's rule L = nħ. Atoms are particles carrying a level n, with
 energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
@@ -266,6 +280,7 @@ Then open http://localhost:3000. Installing also turns on the git hooks below.
 | `pnpm lint`         | ESLint, with the Next.js rules (`eslint.config.mjs`)       |
 | `pnpm format`       | formats every file with Prettier (`.prettierrc.json`)      |
 | `pnpm format:check` | reports files Prettier would change, without changing them |
+| `pnpm demos [name]` | re-records the README animations (after `pnpm build`)      |
 
 ## Quality checks
 
@@ -310,6 +325,7 @@ visitors, without cookies.
 - `lib/rings.js`: planetary rings (grains, Roche limit, clumps, Lagrange points)
 - `lib/tidal.js`: galaxy encounters (restricted model, galaxy types, gas, halo friction)
 - `lib/view.js`: the camera (2D, or 3D with rotation and perspective)
+- `scripts/record-demos.mjs`: records the README animations in `docs/` (one per tab)
 
 The original Create React App version and its backups are kept in the
 [first-project](https://github.com/EberhardtRafael/first-project) repository (`backup/*` branches).
