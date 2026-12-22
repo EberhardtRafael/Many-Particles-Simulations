@@ -1,0 +1,6 @@
+# Runs before every `git commit`: lint-staged runs ESLint (with --fix) and
+# Prettier on the staged files only, adds their fixes to the commit, and blocks
+# the commit if ESLint finds errors it can't fix. The rules per file type are in
+# .lintstagedrc.json. The pre-push hook lints the whole project.
+
+pnpm exec lint-staged

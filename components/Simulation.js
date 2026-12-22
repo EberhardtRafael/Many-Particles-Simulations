@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import Charts, { formatTemperature } from "./Charts";
 import { temperatureColor } from "../lib/diagnostics";
 import { EVOLUTION_LEVELS } from "../lib/stellar";
@@ -215,6 +215,12 @@ function useMediaQuery(query) {
   }, [query]);
   return matches;
 }
+// Whether the browser can hand a canvas to a worker. It never changes, so
+// there is nothing to subscribe to.
+const subscribeToNothing = () => () => {};
+const hasOffscreenCanvas = () =>
+  typeof HTMLCanvasElement.prototype.transferControlToOffscreen === "function";
+
 const EMPTY_STATS = { frames: 0, fps: 0, physicsMs: 0, energyError: null, charts: null };
 
 // Fill missing keys from the defaults (e.g. state kept by hot reload).
@@ -236,7 +242,15 @@ export default function Simulation() {
   const [stats, setStats] = useState(EMPTY_STATS);
   const [backend, setBackend] = useState(null);
   const [runInfo, setRunInfo] = useState(null); // settings of the current run
-  const [error, setError] = useState(null);
+  const [workerError, setWorkerError] = useState(null);
+  const offscreenSupported = useSyncExternalStore(
+    subscribeToNothing,
+    hasOffscreenCanvas,
+    () => true, // assume support while rendering on the server
+  );
+  const error = offscreenSupported
+    ? workerError
+    : "This browser can't run the simulation (no OffscreenCanvas support).";
   // Drawers: setup (left) and charts (right) slide over the canvas.
   const [setupOpen, setSetupOpen] = useState(true);
   const [chartsOpen, setChartsOpen] = useState(false);
@@ -256,11 +270,14 @@ export default function Simulation() {
     clearTimeout(chromeTimer.current);
     chromeTimer.current = setTimeout(() => setChromeVisible(false), 3500);
   };
-  const tapRef = useRef(() => {});
-  tapRef.current = () => {
+  // Called from the canvas listeners; always sees the current `maximized`.
+  const onCanvasTap = useEffectEvent(() => {
     if (maximized) showChrome();
-  };
+  });
   useEffect(() => () => clearTimeout(chromeTimer.current), []);
+  // Timer that hides the current notice.
+  const noticeTimer = useRef(null);
+  useEffect(() => () => clearTimeout(noticeTimer.current), []);
 
   const toggleMaximized = () => {
     const next = !maximized;
@@ -287,9 +304,12 @@ export default function Simulation() {
 
   // On phones the setup starts closed: a first-time visitor sees the
   // simulation and the Start button, not a wall of settings.
-  useEffect(() => {
+  // (Adjusted during render when isPhone changes, not in an effect.)
+  const [wasPhone, setWasPhone] = useState(isPhone);
+  if (isPhone !== wasPhone) {
+    setWasPhone(isPhone);
     if (isPhone) setSetupOpen(false);
-  }, [isPhone]);
+  }
 
   // Dragging the phone setup sheet by its handle. While dragging, the sheet
   // follows the finger; on release it settles open or closed (whichever is
@@ -317,7 +337,7 @@ export default function Simulation() {
     if (!d) return;
     const dy = e.clientY - d.y;
     if (Math.abs(dy) > 4) d.moved = true;
-    if (d.moved) setSheetDrag(dy);
+    if (d.moved) setSheetDrag({ dy, open: d.open, height: d.height });
   };
   const onSheetPointerUp = (e) => {
     const d = sheetDragRef.current;
@@ -333,10 +353,10 @@ export default function Simulation() {
     setSetupOpen(position < closed / 2);
   };
   let sheetStyle;
-  if (isPhone && sheetDrag !== null && sheetDragRef.current) {
-    const d = sheetDragRef.current;
+  if (isPhone && sheetDrag) {
+    const d = sheetDrag;
     const closed = d.height - SHEET_PEEK;
-    const position = Math.min(closed, Math.max(0, (d.open ? 0 : closed) + sheetDrag));
+    const position = Math.min(closed, Math.max(0, (d.open ? 0 : closed) + d.dy));
     sheetStyle = { transform: `translateY(${position}px)`, transition: "none" };
   }
 
@@ -358,15 +378,14 @@ export default function Simulation() {
     canvas.setAttribute("aria-label", "Particle simulation");
     stageRef.current.appendChild(canvas);
 
-    if (typeof canvas.transferControlToOffscreen !== "function") {
-      setError("This browser can't run the simulation (no OffscreenCanvas support).");
-      return () => canvas.remove();
-    }
+    // No OffscreenCanvas: the message comes from `offscreenSupported`.
+    if (typeof canvas.transferControlToOffscreen !== "function") return () => canvas.remove();
 
     const worker = new Worker(new URL("../lib/simulation.worker.js", import.meta.url), {
       type: "module",
     });
     workerRef.current = worker;
+    let lastSeeds = 0; // black hole seeds in the last stats message
     worker.onmessage = ({ data }) => {
       if (data.type === "ready") {
         setBackend((b) => ({ ...b, renderer: data.renderer, gpuForces: data.gpuForces }));
@@ -377,9 +396,16 @@ export default function Simulation() {
         setZoom(data.zoom);
       } else if (data.type === "stats") {
         setStats(data);
+        const seeds = data.events?.seed || 0;
+        if (seeds && seeds !== lastSeeds) {
+          setNotice("A black hole seed formed in the central starburst. Watch it feed and grow.");
+          clearTimeout(noticeTimer.current);
+          noticeTimer.current = setTimeout(() => setNotice(null), 7000);
+        }
+        lastSeeds = seeds;
       }
     };
-    worker.onerror = (event) => setError(`Simulation error: ${event.message}`);
+    worker.onerror = (event) => setWorkerError(`Simulation error: ${event.message}`);
 
     // View gestures. One pointer drags (pans) the view; two fingers pinch
     // to zoom around their midpoint (and pan with it); the mouse wheel zooms
@@ -469,7 +495,7 @@ export default function Simulation() {
         Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 &&
         performance.now() - tap.t < 350
       ) {
-        tapRef.current();
+        onCanvasTap();
       }
       tap = null;
       pointers.delete(e.pointerId);
@@ -577,14 +603,6 @@ export default function Simulation() {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, settingsKey, phase, backend]);
-
-  const seeds = stats.events?.seed || 0;
-  useEffect(() => {
-    if (!seeds) return;
-    setNotice("A black hole seed formed in the central starburst. Watch it feed and grow.");
-    const t = setTimeout(() => setNotice(null), 7000);
-    return () => clearTimeout(t);
-  }, [seeds]);
 
   const selectedTypes = Object.values(settings.chargeTypes || {}).filter(Boolean).length;
   const canStart =
@@ -1939,7 +1957,7 @@ function Limits({ mode, charts, settings, running }) {
             {running && pairs?.strongestEV != null && (
               <span className="live">
                 {" "}
-                Now: {(-pairs.strongestEV).toFixed(1)} eV (Bohr's hydrogen: 13.6 eV).
+                Now: {(-pairs.strongestEV).toFixed(1)} eV (Bohr’s hydrogen: 13.6 eV).
               </span>
             )}
           </li>
@@ -1965,7 +1983,7 @@ function Limits({ mode, charts, settings, running }) {
           </li>
           <li>
             <strong>A strengthless moon.</strong> The grains hold together by gravity alone, like a
-            pile of sand: real moons near the Roche limit (Phobos, Saturn's Pan) also have some
+            pile of sand: real moons near the Roche limit (Phobos, Saturn’s Pan) also have some
             material strength, which lets them survive a little closer.
           </li>
           <li>
@@ -1983,17 +2001,17 @@ function Limits({ mode, charts, settings, running }) {
           <li>
             <strong>A simple planet.</strong> A perfect sphere with no flattening, no moons of its
             own and no real tides raised in it (tidal decay is a recipe, sped up by millions of
-            times), so rings don't spread or migrate as fast as they would over millions of years.
+            times), so rings don’t spread or migrate as fast as they would over millions of years.
           </li>
         </ul>
       ) : mode === "tidal" ? (
         <ul>
           <li>
-            <strong>Stars don't pull (unless you ask).</strong> By default the disc stars are
-            tracers: they feel the two galaxies but not each other, so the tails can't clump or form
-            spiral arms of their own (Toomre &amp; Toomre's “restricted” model). With “disc stars
-            pull on each other” they do, but the galaxies' bulges and dark halos stay smooth, rigid
-            bodies, and the discs don't pull back on the other galaxy's centre.
+            <strong>Stars don’t pull (unless you ask).</strong> By default the disc stars are
+            tracers: they feel the two galaxies but not each other, so the tails can’t clump or form
+            spiral arms of their own (Toomre &amp; Toomre’s “restricted” model). With “disc stars
+            pull on each other” they do, but the galaxies’ bulges and dark halos stay smooth, rigid
+            bodies, and the discs don’t pull back on the other galaxy’s centre.
           </li>
           <li>
             <strong>Rigid galaxies.</strong> Each galaxy (visible part and dark halo) is one round
@@ -2006,9 +2024,9 @@ function Limits({ mode, charts, settings, running }) {
           </li>
           <li>
             <strong>Gas by recipe.</strong> Gas has pressure, shocks, its own gravity, fast cooling
-            and the Galaxy tab's star formation and supernova recipes, but it is coarse (each gas
+            and the Galaxy tab’s star formation and supernova recipes, but it is coarse (each gas
             particle is millions of suns). Real mergers funnel more gas to the centres, because
-            their stars form bars that drain the gas's spin; here only the gas pulls on itself, so
+            their stars form bars that drain the gas’s spin; here only the gas pulls on itself, so
             starbursts are milder (about 2× instead of up to 10×).
           </li>
         </ul>
@@ -2020,7 +2038,7 @@ function Limits({ mode, charts, settings, running }) {
           </li>
           <li>
             <strong>Grainy arms and bars.</strong> Spiral arms and bars grow by themselves from the
-            disc's gravity, but with 10⁴ particles the disc is grainy: arms are patchy and noisier
+            disc’s gravity, but with 10⁴ particles the disc is grainy: arms are patchy and noisier
             than in a real galaxy, and the bar may come sooner or later than it would.
           </li>
           <li>
@@ -2040,7 +2058,7 @@ function Limits({ mode, charts, settings, running }) {
           </li>
           <li>
             <strong>Approximate curves.</strong> The “visible matter alone” speeds treat the mass as
-            spherical; a flat disc's true curve differs a little.
+            spherical; a flat disc’s true curve differs a little.
           </li>
         </ul>
       ) : mode === "gravity" ? (
@@ -2077,10 +2095,10 @@ function Limits({ mode, charts, settings, running }) {
       ) : (
         <ul>
           <li>
-            <strong>No molecules.</strong> Bohr atoms have no chemical bonds: H₂ can't form.
+            <strong>No molecules.</strong> Bohr atoms have no chemical bonds: H₂ can’t form.
           </li>
           <li>
-            <strong>Only hydrogen.</strong> Bohr's rule works for one electron per nucleus.
+            <strong>Only hydrogen.</strong> Bohr’s rule works for one electron per nucleus.
           </li>
           <li>
             <strong>Statistical transitions.</strong> Level jumps are drawn to satisfy detailed
@@ -2088,11 +2106,11 @@ function Limits({ mode, charts, settings, running }) {
             approximate.
           </li>
           <li>
-            <strong>Borrowed rates.</strong> Bohr's model gives no emission rates; they come from
+            <strong>Borrowed rates.</strong> Bohr’s model gives no emission rates; they come from
             full quantum mechanics.
           </li>
           <li>
-            <strong>A 2D world.</strong> 3D force laws in a plane; free charges' Coulomb force is
+            <strong>A 2D world.</strong> 3D force laws in a plane; free charges’ Coulomb force is
             smoothed inside 6 a₀.
           </li>
         </ul>

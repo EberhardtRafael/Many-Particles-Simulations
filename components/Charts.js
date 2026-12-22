@@ -800,7 +800,7 @@ function RingCharts({ charts }) {
           <h2>Rings</h2>
           <p className="hint">
             Once it runs: where the grains are (in the moon, in moonlets or loose in a ring) over
-            time, and the ring's profile against the Roche limit.
+            time, and the ring’s profile against the Roche limit.
           </p>
         </section>
       </aside>
@@ -847,7 +847,7 @@ function RingCharts({ charts }) {
           <p className="chart-note">
             How crowded the grains are at each distance (the shaded band is the planet; dashed, the
             Roche limits for a fluid moon, red, and a rigid one, orange). Real rings end near their
-            Roche limit: Saturn's main rings stop at 2.3 Saturn radii, and its small moons start
+            Roche limit: Saturn’s main rings stop at 2.3 Saturn radii, and its small moons start
             right there.
           </p>
         </figure>
@@ -1034,7 +1034,7 @@ function GalaxyCharts({ charts }) {
             <p className="chart-note">
               The black hole shines as it swallows gas: {charts.blackHole.rate.toFixed(2)} M☉/yr
               now, {formatMass(Math.max(1, charts.blackHole.swallowed))} M☉ so far. At its peak it
-              can outshine all the galaxy's stars (the Milky Way: ~2×10¹⁰ L☉). Its heat pushes gas
+              can outshine all the galaxy’s stars (the Milky Way: ~2×10¹⁰ L☉). Its heat pushes gas
               away, so it flickers and slows star formation around it.
             </p>
           </figure>
@@ -1069,7 +1069,7 @@ function GalaxyCharts({ charts }) {
             </div>
           </div>
           <p className="chart-note">
-            Most of a galaxy's mass is dark: it is detected only through its pull on what we can
+            Most of a galaxy’s mass is dark: it is detected only through its pull on what we can
             see.
           </p>
         </figure>
@@ -1192,7 +1192,7 @@ function SpeciesCharts({ mode, charts, radiationOn, running }) {
             </figcaption>
             <PairsChart pairs={charts.pairs} />
             <p className="chart-note">
-              Classical "atoms" take any binding energy, all the way to the limit set by the
+              Classical “atoms” take any binding energy, all the way to the limit set by the
               particle size ε ({(-charts.pairs.minEV).toFixed(1)} eV now). Dashed: the only values
               Bohr allows.
             </p>
