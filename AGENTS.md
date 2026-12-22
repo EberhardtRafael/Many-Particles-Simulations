@@ -99,6 +99,9 @@ forces, renderer, diagnostics, camera) and one or more per tab.
 - Comments and UI text are in plain English that a student could follow.
 - When you add, remove or rename a tab, a feature or a module, update the matching
   README section and its Structure list.
+- When a change visibly alters what a tab shows (its look, its default run, or a new
+  feature), re-record that tab's README animation in `docs/` with
+  `pnpm build && pnpm demos <name>` (settings in `scripts/record-demos.mjs`).
 - Commit messages are one plain sentence in the imperative. A change confined to one
   tab starts with that tab's name, for example "Rings: add a nudge button".
 

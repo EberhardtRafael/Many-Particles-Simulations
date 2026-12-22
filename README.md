@@ -1,46 +1,24 @@
 # Many Particles Simulation
 
+<a href="https://www.sarate.com.br">
+  <img src="docs/hero-galaxy.webp" width="100%" alt="A hot cloud of gas cools, collapses and spins up into a bright, star-forming galaxy, in the Galaxy tab">
+</a>
+
 Interactive many-particle simulations in six tabs: star clusters forming
 (the landing tab), a galaxy with dark matter, gas and an active nucleus,
 galaxies tearing tidal tails out of each other, moons torn into planetary
 rings, and two tabs that tell why atoms need quantization (the classical
 atom, then the Bohr atom).
 
-## Classical atom
+**Live at [www.sarate.com.br](https://www.sarate.com.br)**
 
-Point charges with Coulomb forces (plus gravity, at the real ratio
-ke·e² / (G·mp²) ≈ 1.24 × 10³⁶, so it's invisible whenever charges are present).
-Electrons and protons bind into classical "atoms", which run into all of
-classical physics' problems:
-
-- **No natural size.** Bound pairs take any binding energy. The deepest one is
-  set only by the arbitrary particle size ε (ke·e²/ε). Shrink ε and it grows
-  without limit.
-- **Radiation (Larmor).** Orbiting charges radiate continuously and spiral in,
-  emitting a continuum instead of spectral lines.
-- **Ever-smaller time steps.** Tighter orbits are faster, and the run slows down.
-
-## Bohr atom (semi-classical)
-
-Hydrogen with Bohr's rule L = nħ. Atoms are particles carrying a level n, with
-energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
-
-- **Collisions with atoms** redraw the level and the pair's relative kinetic
-  energy from the pair's microcanonical distribution, P(m) ∝ gₘ·σₘ·√Kₘ. That
-  satisfies detailed balance, so level populations relax to Boltzmann. Energy
-  and momentum are conserved exactly.
-- **Ionization.** The atom splits into a free proton and electron.
-  **Recombination** is three-body: a pair bound below the top level becomes an
-  atom, and the leftover energy goes to the nearest particle.
-- **Radiation.** Excited atoms decay at hydrogen's real spontaneous emission
-  rates and emit sharp lines (Lyman, Balmer).
-- **Levels above n_max are dropped.** At the chosen density those orbits would
-  overlap their neighbours (pressure ionization).
-- **Its own limits** are listed in the app: no molecules, hydrogen only,
-  statistical transition rules, emission rates borrowed from quantum mechanics,
-  and a 2D world.
+It runs in any recent desktop or mobile browser with Web Workers and
+OffscreenCanvas. WebGL2 is used when available, for drawing and for the
+all-pairs forces; without it the app falls back to a 2D canvas and CPU forces.
 
 ## Star cluster
+
+![Four clumps of stars fall together and merge into one star cluster](docs/demo-star-cluster.webp)
 
 Newtonian gravity only, no relativity, in physical units
 (1 px = 0.01 pc, masses in M☉, time in Myr). Start from a cold collapse, merging
@@ -120,6 +98,8 @@ frame's walls.
 
 ## Tidal tails
 
+![Two disc galaxies swing past each other and tear long tidal tails out of each other's discs](docs/demo-tidal-tails.webp)
+
 Two galaxies swing past each other, in the restricted model with which Alar
 and Juri Toomre explained tidal tails and bridges in 1972 (`lib/tidal.js`):
 
@@ -164,6 +144,8 @@ in use, and picks a type when clicked.
 
 ## Planetary rings
 
+![A moon inside the Roche limit is stretched, torn into a stream of grains, and spread into a ring around the planet](docs/demo-planetary-rings.webp)
+
 A moon made of grains orbits a planet (`lib/rings.js`), in the spirit of
 Hyodo, Charnoz et al. (2017) and Crida & Charnoz (2012):
 
@@ -193,14 +175,45 @@ Hyodo, Charnoz et al. (2017) and Crida & Charnoz (2012):
   moonlets, ring, planet) and the ring's radial profile against the Roche
   limit.
 
-## Viewing
+## Classical atom
 
-Drag the frame to move around (in 3D: to rotate; shift-drag or two fingers
-pan), zoom with the wheel, a pinch or the − / + buttons, and ⌖ recentres on
-the centre of mass. ⤢ fills the screen with the simulation; the charts then
-float over it, nearly transparent.
+![Electrons and protons as classical point charges, pairing up and radiating](docs/demo-classical-atom.webp)
 
-## Measurements
+Point charges with Coulomb forces (plus gravity, at the real ratio
+ke·e² / (G·mp²) ≈ 1.24 × 10³⁶, so it's invisible whenever charges are present).
+Electrons and protons bind into classical "atoms", which run into all of
+classical physics' problems:
+
+- **No natural size.** Bound pairs take any binding energy. The deepest one is
+  set only by the arbitrary particle size ε (ke·e²/ε). Shrink ε and it grows
+  without limit.
+- **Radiation (Larmor).** Orbiting charges radiate continuously and spiral in,
+  emitting a continuum instead of spectral lines.
+- **Ever-smaller time steps.** Tighter orbits are faster, and the run slows down.
+
+## Bohr atom (semi-classical)
+
+![A hydrogen gas in the Bohr model: atoms drawn by the size of their energy level, among free protons and electrons](docs/demo-bohr-atom.webp)
+
+Hydrogen with Bohr's rule L = nħ. Atoms are particles carrying a level n, with
+energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
+
+- **Collisions with atoms** redraw the level and the pair's relative kinetic
+  energy from the pair's microcanonical distribution, P(m) ∝ gₘ·σₘ·√Kₘ. That
+  satisfies detailed balance, so level populations relax to Boltzmann. Energy
+  and momentum are conserved exactly.
+- **Ionization.** The atom splits into a free proton and electron.
+  **Recombination** is three-body: a pair bound below the top level becomes an
+  atom, and the leftover energy goes to the nearest particle.
+- **Radiation.** Excited atoms decay at hydrogen's real spontaneous emission
+  rates and emit sharp lines (Lyman, Balmer).
+- **Levels above n_max are dropped.** At the chosen density those orbits would
+  overlap their neighbours (pressure ionization).
+- **Its own limits** are listed in the app: no molecules, hydrogen only,
+  statistical transition rules, emission rates borrowed from quantum mechanics,
+  and a 2D world.
+
+## Measurements (atom tabs)
 
 Temperature is measured from the ensemble (⟨KE⟩ relative to the local flow),
 never per particle. The side charts show:
@@ -214,6 +227,26 @@ never per particle. The side charts show:
 The energy error counts kinetic + potential + internal + radiated energy, so it
 measures only the integrator.
 
+## Units (atom tabs)
+
+The astronomical tabs give their own units in their sections above. The atom
+tabs use pixel, frame, proton mass, elementary charge, and Rydberg (13.6 eV).
+The Bohr radius is a₀ = 0.5 px and ke·e² = 2·Ry·a₀, so a classical circular
+orbit of radius n²·a₀ has exactly the Bohr energy, which keeps one consistent
+energy ledger.
+
+## Viewing
+
+Drag the frame to move around (in 3D: to rotate; shift-drag or two fingers
+pan), zoom with the wheel, a pinch or the − / + buttons, and ⌖ (or a
+double-click) recentres on the centre of mass. ⤢ fills the screen with the
+simulation; the charts then float over it, nearly transparent, and the controls
+hide after a few seconds until you tap the screen or move the mouse.
+
+On a phone held upright the frame sits on top with the charts below it, the
+controls in a bar at the bottom, and the setup in a sheet you drag up by its
+handle. In fullscreen the charts become a drawer from the side.
+
 ## Numerics and performance
 
 - **Velocity Verlet** with multiple time stepping (impulse r-RESPA). The force
@@ -223,30 +256,62 @@ measures only the integrator.
 - **Slow motion.** When a frame would need too many steps or more than 30 ms of
   physics, it advances less simulated time instead of losing accuracy, and the
   UI says so.
-- **Exact all-pairs forces on the GPU** (WebGL2 fragment shader).
+- **Exact all-pairs forces on the GPU** (WebGL2 fragment shader), with the same
+  sums on the CPU when WebGL2 is missing.
 - **Hard-disk contacts** with continuous collision detection on a uniform grid.
 - **Everything runs in a Web Worker** that renders into an OffscreenCanvas.
 
-## Units
-
-Pixel, frame, proton mass, elementary charge, and Rydberg (13.6 eV). The Bohr
-radius is a₀ = 0.5 px and ke·e² = 2·Ry·a₀, so a classical circular orbit of
-radius n²·a₀ has exactly the Bohr energy, which keeps one consistent energy
-ledger.
-
 ## Running locally
 
+You need Node.js 22 (or 20.19+, or 24+) and pnpm 10 (the exact version is in
+`packageManager` in package.json; `corepack enable` installs it).
+
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3000. Installing also turns on the git hooks below.
+
+| Command             | What it does                                               |
+| ------------------- | ---------------------------------------------------------- |
+| `pnpm dev`          | development server                                         |
+| `pnpm build`        | production build (checks that everything compiles)         |
+| `pnpm lint`         | ESLint, with the Next.js rules (`eslint.config.mjs`)       |
+| `pnpm format`       | formats every file with Prettier (`.prettierrc.json`)      |
+| `pnpm format:check` | reports files Prettier would change, without changing them |
+| `pnpm demos [name]` | re-records the README animations (after `pnpm build`)      |
+
+## Quality checks
+
+ESLint checks the code and Prettier formats it. They run at three points:
+
+- **On commit** (`.husky/pre-commit`): lint-staged runs ESLint (`--fix`) and
+  Prettier on the staged files, adds their fixes to the commit, and stops the
+  commit if ESLint finds an error it can't fix. Rules in `.lintstagedrc.json`.
+- **On push** (`.husky/pre-push`): `pnpm lint` over the whole project; errors
+  stop the push.
+- **On every pull request** (`.github/workflows/quality.yml`): lint, format
+  check and build on GitHub Actions.
+
+`main` is protected: changes reach it only through a pull request, and only
+once the pull request's quality check passes.
+
+## Deployment
+
+The site is hosted on Vercel. Every merge into `main` deploys to production at
+www.sarate.com.br (`sarate.com.br` redirects there), and every pull request
+gets a preview deployment. Vercel Web Analytics counts page views and
+visitors, without cookies.
 
 ## Structure
 
+- `app/`: the Next.js App Router page, layout (metadata, analytics), global
+  styles and icon
 - `components/Simulation.js`: tabs, setup panels, playback and stats (UI only)
 - `components/Charts.js`: ensemble charts
+- `components/HubbleFork.js`: the tuning-fork diagram of galaxy types
+- `components/Icons.js`: the monochrome line icons
 - `lib/simulation.worker.js`: simulation loop, runs off the main thread
 - `lib/engine.js`: integrator, forces, contacts, Bohr transitions, radiation
 - `lib/gpuForces.js`: all-pairs forces on the GPU
@@ -259,8 +324,8 @@ Then open http://localhost:3000.
 - `lib/agn.js`: the galaxy's central black hole (accretion, luminosity, feedback)
 - `lib/rings.js`: planetary rings (grains, Roche limit, clumps, Lagrange points)
 - `lib/tidal.js`: galaxy encounters (restricted model, galaxy types, gas, halo friction)
-- `components/HubbleFork.js`: the tuning-fork diagram of galaxy types
 - `lib/view.js`: the camera (2D, or 3D with rotation and perspective)
+- `scripts/record-demos.mjs`: records the README animations in `docs/` (one per tab)
 
 The original Create React App version and its backups are kept in the
 [first-project](https://github.com/EberhardtRafael/first-project) repository (`backup/*` branches).
