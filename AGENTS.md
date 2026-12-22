@@ -45,6 +45,17 @@ Run `npm install` first: a stale `node_modules` may hold an older Next.js. The
 `scripts` in package.json are the commands; `npm run build` checks that a change
 compiles.
 
+## Linting and formatting
+
+- ESLint is the linter (`eslint.config.mjs`) and Prettier the formatter
+  (`.prettierrc.json`). Run `pnpm format` before committing.
+- **Every push must pass `pnpm lint`.** The `pre-push` hook in `.githooks/` runs it and
+  blocks the push when ESLint reports errors. The `prepare` script turns the hook on
+  when dependencies are installed.
+- When the push is blocked, fix the errors and push again. Don't bypass the hook with
+  `git push --no-verify`, and don't silence a rule with `eslint-disable` unless the
+  code is right and the rule is wrong; then say why in a comment.
+
 ## Architecture
 
 The page renders one client component that holds the UI (tabs, setup panels,
