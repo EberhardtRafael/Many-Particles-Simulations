@@ -48,13 +48,20 @@ compiles.
 ## Linting and formatting
 
 - ESLint is the linter (`eslint.config.mjs`) and Prettier the formatter
-  (`.prettierrc.json`). Run `pnpm format` before committing.
-- **Every push must pass `pnpm lint`.** The `pre-push` hook in `.githooks/` runs it and
-  blocks the push when ESLint reports errors. The `prepare` script turns the hook on
-  when dependencies are installed.
-- When the push is blocked, fix the errors and push again. Don't bypass the hook with
-  `git push --no-verify`, and don't silence a rule with `eslint-disable` unless the
-  code is right and the rule is wrong; then say why in a comment.
+  (`.prettierrc.json`). `pnpm lint` and `pnpm format` run them on the whole project.
+- **Every commit must pass ESLint and Prettier on its staged files.** The
+  `pre-commit` hook (`.husky/pre-commit`) runs [lint-staged](https://github.com/lint-staged/lint-staged)
+  (rules in `.lintstagedrc.json`): it fixes what ESLint and Prettier can fix, adds
+  the fixes to the commit, and blocks the commit when ESLint reports errors it can't
+  fix. Check what the hook changed after committing.
+- **Every push must pass `pnpm lint`.** The `pre-push` hook (`.husky/pre-push`) runs
+  it on the whole project and blocks the push when ESLint reports errors.
+- The hooks are managed by [Husky](https://typicode.github.io/husky/). Its `prepare`
+  script turns them on when dependencies are installed. Edit the hooks in `.husky/`,
+  not in `.git/hooks/`.
+- When a hook blocks you, fix the problem and try again. Don't bypass a hook with
+  `--no-verify`, and don't silence a rule with `eslint-disable` unless the code is
+  right and the rule is wrong; then say why in a comment.
 
 ## Architecture
 

@@ -1,6 +1,5 @@
-#!/bin/sh
-# Runs before every `git push`: blocks the push if ESLint reports errors.
-# Turned on by the `prepare` script in package.json (git config core.hooksPath).
+# Runs before every `git push`: blocks the push if ESLint reports errors in
+# the project.
 
 echo "pre-push: running pnpm lint..."
 if ! pnpm lint; then
