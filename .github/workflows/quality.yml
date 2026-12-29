@@ -1,7 +1,8 @@
 # Quality checks for every pull request: lint, formatting and build.
-# A failing step fails the "Quality" check on the pull request. The checks
-# after installing all run even if an earlier one fails, so one run reports
-# every problem.
+# Each job reports its own check on the pull request, under its name: the
+# "ESLint", "Prettier" and "Lint, format and build" checks that the rules on
+# main require. In "Lint, format and build" the checks after installing all
+# run even if an earlier one fails, so one run reports every problem.
 
 name: Quality
 
@@ -49,3 +50,35 @@ jobs:
       - name: Build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm build
+
+  eslint:
+    name: ESLint
+    runs-on: ubuntu-latest
+    env:
+      HUSKY: 0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+
+  prettier:
+    name: Prettier
+    runs-on: ubuntu-latest
+    env:
+      HUSKY: 0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check formatting
+        run: pnpm format:check
