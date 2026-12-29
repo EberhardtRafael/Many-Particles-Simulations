@@ -12,6 +12,7 @@ import {
   RY,
   SPECTRUM_BINS,
   SPECTRUM_MAX_EV,
+  photonColor,
   levelDegeneracy,
   toEV,
 } from "../lib/physics";
@@ -31,8 +32,12 @@ const LINES = [
   { ev: RYDBERG_EV, label: "ionize", row: 2 },
 ];
 
-export const formatTemperature = (ev) =>
-  `${ev < 10 ? ev.toFixed(2) : ev.toFixed(1)} eV (${Math.round(ev * KELVIN_PER_EV).toLocaleString()} K)`;
+// kT in eV, with the temperature in kelvin and degrees Celsius.
+export const formatTemperature = (ev) => {
+  const kelvin = ev * KELVIN_PER_EV;
+  const celsius = Math.round(kelvin - 273.15).toLocaleString();
+  return `${ev < 10 ? ev.toFixed(2) : ev.toFixed(1)} eV (${Math.round(kelvin).toLocaleString()} K, ${celsius} °C)`;
+};
 
 function useCanvas(draw, deps) {
   const ref = useRef(null);
@@ -101,7 +106,25 @@ function logScale(ph, values) {
   return (v) => PAD.top + ph * (1 - (Math.log10(v) - bottom) / (top - bottom));
 }
 
-function EnergyChart({ data, color }) {
+// Error function (Abramowitz & Stegun 7.1.26, |error| < 1.5 × 10⁻⁷).
+function erf(x) {
+  const t = 1 / (1 + 0.3275911 * x);
+  const poly =
+    t *
+    (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
+  return 1 - poly * Math.exp(-x * x);
+}
+
+// Share of a Maxwell–Boltzmann gas with kinetic energy below E, for f = 2
+// or 3 degrees of freedom. 2D: P(E) = e^(−E/kT)/kT. 3D: P(E) =
+// 2·√(E/π)·(kT)^(−3/2)·e^(−E/kT).
+function maxwellCdf(E, kT, dims) {
+  const u = E / kT;
+  if (dims === 3) return erf(Math.sqrt(u)) - (2 / Math.sqrt(Math.PI)) * Math.sqrt(u) * Math.exp(-u);
+  return 1 - Math.exp(-u);
+}
+
+function EnergyChart({ data, color, dims = 2 }) {
   const ref = useCanvas(
     (ctx, w, h) => {
       if (!data) return;
@@ -115,10 +138,11 @@ function EnergyChart({ data, color }) {
         xMax: evMax,
       });
       const binWidth = evMax / bins;
-      // 2D Maxwell–Boltzmann: P(E) dE = (1/kT) e^(−E/kT) dE.
+      // Maxwell–Boltzmann count expected in each bin.
       const expected = Array.from(
         { length: bins },
-        (_, b) => count * (Math.exp(-(b * binWidth) / kT) - Math.exp(-((b + 1) * binWidth) / kT)),
+        (_, b) =>
+          count * (maxwellCdf((b + 1) * binWidth, kT, dims) - maxwellCdf(b * binWidth, kT, dims)),
       );
       const sy = logScale(ph, [...counts, ...expected]);
       ctx.fillStyle = color;
@@ -148,12 +172,12 @@ function EnergyChart({ data, color }) {
       ctx.setLineDash([]);
       void pw;
     },
-    [data, color],
+    [data, color, dims],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
 
-function PhaseChart({ data, color }) {
+function PhaseChart({ data, color, xMax = 800 }) {
   const ref = useCanvas(
     (ctx, w, h) => {
       if (!data) return;
@@ -164,8 +188,8 @@ function PhaseChart({ data, color }) {
       const { ph, sx } = frame(ctx, w, h, {
         xLabel: "position x (px)",
         yLabel: "vₓ (px/frame)",
-        xTicks: [0, 200, 400, 600, 800],
-        xMax: 800,
+        xTicks: niceTicks(xMax),
+        xMax,
       });
       const sy = (v) => PAD.top + ph / 2 - (v / vmax) * (ph / 2) * 0.95;
       ctx.strokeStyle = GRID;
@@ -182,7 +206,7 @@ function PhaseChart({ data, color }) {
       for (let i = 0; i < px.length; i++) ctx.fillRect(sx(px[i]) - 1, sy(pv[i]) - 1, 2, 2);
       ctx.globalAlpha = 1;
     },
-    [data, color],
+    [data, color, xMax],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
@@ -301,9 +325,12 @@ function SpectrumChart({ spectrum }) {
       });
       if (top > 0) {
         const sy = (v) => PAD.top + ph * (1 - v / (top * 1.15));
-        ctx.fillStyle = "#ffcc66";
         for (let b = 0; b < bins; b++) {
           if (!values[b]) continue;
+          // Each bar in the colour of its light (infrared deep red,
+          // ultraviolet violet), the same colours the light waves use.
+          const [r, g, bl] = photonColor(((b + 0.5) / bins) * SPECTRUM_MAX_EV);
+          ctx.fillStyle = `rgb(${Math.round(255 * r)}, ${Math.round(255 * g)}, ${Math.round(255 * bl)})`;
           const x0 = sx((b / bins) * SPECTRUM_MAX_EV);
           const x1 = sx(((b + 1) / bins) * SPECTRUM_MAX_EV);
           const y = sy(values[b]);
@@ -312,6 +339,41 @@ function SpectrumChart({ spectrum }) {
       }
     },
     [spectrum],
+  );
+  return <canvas ref={ref} className="chart-canvas" />;
+}
+
+// Line shifts caused by the fields: each emitted photon's energy minus the
+// unshifted Bohr line, summed over all lines. Zeeman alone gives the normal
+// triplet (0, ±μ_B·B); the Stark effect spreads lines symmetrically.
+function ShiftChart({ shifts, range }) {
+  const ref = useCanvas(
+    (ctx, w, h) => {
+      const { ph, sx } = frame(ctx, w, h, {
+        xLabel: "shift from the unshifted line (eV)",
+        yLabel: "energy emitted",
+        xMin: -range,
+        xMax: range,
+      });
+      ctx.fillStyle = AXIS;
+      ctx.textAlign = "center";
+      for (const t of [-range, -range / 2, 0, range / 2, range]) {
+        ctx.fillText(t === 0 ? "0" : t.toPrecision(2), sx(t), PAD.top + ph + 12);
+      }
+      const bins = shifts.length;
+      const top = Math.max(...shifts);
+      if (top <= 0) return;
+      const sy = (v) => PAD.top + ph * (1 - v / (top * 1.15));
+      const width = Math.max(1.5, ((sx(range) - sx(-range)) / bins) * 0.8);
+      ctx.fillStyle = "#ffcc66";
+      for (let b = 0; b < bins; b++) {
+        if (!shifts[b]) continue;
+        const x = sx(((b / (bins - 1)) * 2 - 1) * range);
+        const y = sy(shifts[b]);
+        ctx.fillRect(x - width / 2, y, width, PAD.top + ph - y);
+      }
+    },
+    [shifts, range],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
@@ -575,17 +637,8 @@ const formatAge = (myr) =>
 
 function GravityCharts({ charts }) {
   if (!charts) {
-    return (
-      <aside className="charts">
-        <section className="panel">
-          <h2>Cluster structure</h2>
-          <p className="hint">
-            Charts of the whole cluster appear here once the simulation starts: density profile, how
-            the core and halo grow or shrink, the virial ratio and radial phase space.
-          </p>
-        </section>
-      </aside>
-    );
+    // Before the first measurement of a run arrives.
+    return <aside className="charts" />;
   }
   const { history, lagrange } = charts;
   return (
@@ -794,17 +847,8 @@ function RingProfileChart({ profile, profileMax, roche, rocheRigid }) {
 
 function RingCharts({ charts }) {
   if (!charts?.history?.length) {
-    return (
-      <aside className="charts">
-        <section className="panel">
-          <h2>Rings</h2>
-          <p className="hint">
-            Once it runs: where the grains are (in the moon, in moonlets or loose in a ring) over
-            time, and the ring’s profile against the Roche limit.
-          </p>
-        </section>
-      </aside>
-    );
+    // Before the first measurement of a run arrives.
+    return <aside className="charts" />;
   }
   return (
     <aside className="charts">
@@ -866,17 +910,8 @@ function RingCharts({ charts }) {
 
 function TidalCharts({ charts }) {
   if (!charts?.history?.length) {
-    return (
-      <aside className="charts">
-        <section className="panel">
-          <h2>Encounter</h2>
-          <p className="hint">
-            Once the galaxies move: how far apart they are, and how many stars the tides pull out
-            into tails and bridges.
-          </p>
-        </section>
-      </aside>
-    );
+    // Before the first measurement of a run arrives.
+    return <aside className="charts" />;
   }
   const last = charts.history[charts.history.length - 1];
   return (
@@ -954,17 +989,8 @@ function TidalCharts({ charts }) {
 
 function GalaxyCharts({ charts }) {
   if (!charts?.curve) {
-    return (
-      <aside className="charts">
-        <section className="panel">
-          <h2>Galaxy</h2>
-          <p className="hint">
-            Once the galaxy runs: its rotation curve (measured speeds against what the visible
-            matter alone could hold) and how much of its mass is dark.
-          </p>
-        </section>
-      </aside>
-    );
+    // Before the first measurement of a run arrives.
+    return <aside className="charts" />;
   }
   const { curve, budget, darkMatter } = charts;
   const total = budget.visible + budget.dark;
@@ -1094,18 +1120,8 @@ function SpeciesCharts({ mode, charts, radiationOn, running }) {
   const data = current ? charts.species[current.key] : null;
 
   if (!charts) {
-    return (
-      <aside className="charts">
-        <section className="panel">
-          <h2>Ensemble</h2>
-          <p className="hint">
-            Charts of the whole ensemble appear here once the simulation starts: energy
-            distribution, phase space, {mode === "atomic" ? "level populations" : "bound pairs"} and
-            the emitted spectrum.
-          </p>
-        </section>
-      </aside>
-    );
+    // Before the first measurement of a run arrives.
+    return <aside className="charts" />;
   }
 
   const spectrumTotal = charts.spectrum
@@ -1139,10 +1155,12 @@ function SpeciesCharts({ mode, charts, radiationOn, running }) {
             <strong>Energy distribution</strong>
             {data && <span>kT = {formatTemperature(data.kT)}</span>}
           </figcaption>
-          <EnergyChart data={data} color={current?.color} />
+          <EnergyChart data={data} color={current?.color} dims={charts.dims} />
           <p className="chart-note">
-            Bars: measured. Dashed: Maxwell–Boltzmann at the measured temperature (in 2D, a straight
-            line on this log scale).
+            Bars: measured. Dashed: Maxwell–Boltzmann at the measured temperature
+            {charts.dims === 3
+              ? " (in 3D: rising as √E, then falling off exponentially)."
+              : " (in 2D, a straight line on this log scale)."}
           </p>
           {present.length > 1 && (
             <p className="chart-note">
@@ -1160,7 +1178,7 @@ function SpeciesCharts({ mode, charts, radiationOn, running }) {
             <strong>Phase space</strong>
             <span>{data ? `${data.px.length.toLocaleString()} shown` : ""}</span>
           </figcaption>
-          <PhaseChart data={data} color={current?.color} />
+          <PhaseChart data={data} color={current?.color} xMax={charts.width} />
         </figure>
 
         {mode === "atomic" && charts.levels && (
@@ -1199,10 +1217,31 @@ function SpeciesCharts({ mode, charts, radiationOn, running }) {
           </figure>
         )}
 
+        {mode === "atomic" && radiationOn && charts.shifts && (
+          <figure className="chart">
+            <figcaption>
+              <strong>Line shifts from the fields</strong>
+              <span>±{charts.shiftRangeEV.toPrecision(2)} eV</span>
+            </figcaption>
+            <ShiftChart shifts={charts.shifts} range={charts.shiftRangeEV} />
+            <p className="chart-note">
+              Every photon’s energy minus its unshifted Bohr line. A magnetic field alone splits
+              each line into three (the normal Zeeman effect, 0 and ±μ_B·B); an electric field
+              spreads it symmetrically (the linear Stark effect). Restarts when the fields change.
+            </p>
+          </figure>
+        )}
+
         <figure className="chart">
           <figcaption>
             <strong>Emitted spectrum</strong>
-            {radiationOn && <span>{spectrumTotal.toFixed(1)} eV so far</span>}
+            {radiationOn && (
+              <span>
+                {spectrumTotal.toFixed(1)} eV so far
+                {charts.spectrumPending >= 0.05 &&
+                  ` (+${charts.spectrumPending.toFixed(1)} eV being analysed)`}
+              </span>
+            )}
           </figcaption>
           {radiationOn ? (
             <>
@@ -1210,11 +1249,13 @@ function SpeciesCharts({ mode, charts, radiationOn, running }) {
               <p className="chart-note">
                 {mode === "atomic"
                   ? "Bohr atoms emit only at the differences between levels: sharp lines."
-                  : "Classical charges radiate at whatever frequency they orbit: a continuum."}
+                  : "Classical charges radiate the spectrum of their own motion (the Fourier transform of their acceleration): a continuum, peaked for an orbit and broad for a collision."}
               </p>
             </>
           ) : (
-            <p className="hint">Radiation is off. Turn it on in the setup to see the spectrum.</p>
+            <p className="hint">
+              Radiation is off. Turn it on in the panel on the frame to see the spectrum.
+            </p>
           )}
         </figure>
       </section>

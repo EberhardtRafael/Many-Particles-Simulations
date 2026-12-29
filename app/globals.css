@@ -69,7 +69,8 @@ button.link:disabled {
 /* ---- app shell */
 
 :root {
-  --topbar: 72px;
+  --brandbar: 36px;
+  --topbar: calc(var(--brandbar) + 64px);
   --drawer-left: min(340px, 100vw);
   --drawer-right: min(400px, 100vw);
 }
@@ -78,6 +79,10 @@ button.link:disabled {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
+  /* An open drawer slides the stage sideways with a transform; without this,
+     the stage's empty edge past the window made the page scroll sideways.
+     `clip` (unlike `hidden`) keeps the sticky top bar working. */
+  overflow-x: clip;
 }
 
 .topbar {
@@ -87,44 +92,40 @@ button.link:disabled {
   height: var(--topbar);
   box-sizing: border-box;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 12px;
+  flex-direction: column;
   background: #111;
   border-bottom: 1px solid #262626;
 }
 
-.topbar h1 {
-  /* After the tabs (which sit at the far left), pushing the drawer buttons
-     to the right. */
-  margin: 0 auto 0 8px;
-  font-size: 1rem;
-  font-weight: 600;
-  color: #9a9a9a;
-  letter-spacing: 0.01em;
+/* The site's name, alone on a slim dark bar. */
+.brandbar {
+  height: var(--brandbar);
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  background: #000;
+}
+
+.brand {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #e8e8e8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-@media (max-width: 760px) {
-  .topbar h1 {
-    display: none;
-  }
-
-  .tabs {
-    margin-right: auto;
-  }
-}
-
-.drawer-toggle {
-  flex: none;
-  white-space: nowrap;
-}
-
-.drawer-toggle.active {
-  background: #2d4f7c;
-  border-color: #4a7bbd;
+/* The tabs, on their own row under the name bar. */
+.tabrow {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
 }
 
 .tabs {
@@ -190,17 +191,6 @@ button.link:disabled {
   color: #c9dcf2;
 }
 
-/* Narrower screens: the title goes first, then the taglines. */
-@media (max-width: 1800px) {
-  .topbar h1 {
-    display: none;
-  }
-
-  .tabs {
-    margin-right: auto;
-  }
-}
-
 @media (max-width: 1250px) {
   .tab .tagline {
     display: none;
@@ -226,7 +216,7 @@ button.link:disabled {
 }
 
 @media (max-width: 600px) {
-  /* Four tabs on a phone: short labels, wrapping onto two lines if needed. */
+  /* Six tabs on a phone: short labels, wrapping onto two lines if needed. */
   .tab {
     flex-direction: column;
     gap: 2px;
@@ -243,17 +233,12 @@ button.link:disabled {
   }
 
   .tab .long,
-  .drawer-toggle .label,
   .view-controls .label {
     display: none;
   }
 
   .tab .short {
     display: inline;
-  }
-
-  .topbar {
-    gap: 6px;
   }
 }
 
@@ -271,10 +256,14 @@ button.link:disabled {
 
 .stage {
   --chrome: calc(var(--topbar) + 200px);
-  --stage: min(calc(100vw - 32px), calc((100dvh - var(--chrome)) * 4 / 3));
+  /* Room on both sides for the starting-conditions column (kept
+     symmetric so the frame stays centred). */
+  --side: 172px;
+  --stage: min(calc(100vw - 32px - 2 * var(--side) - 20px), calc((100dvh - var(--chrome)) * 4 / 3));
   /* Open drawers push the frame sideways (never resize it), as far as the
      free space beside it allows; beyond that they overlap it. */
-  --slack: calc((100vw - 32px - var(--stage)) / 2);
+  /* (Never so far that the starting-conditions column leaves the screen.) */
+  --slack: max(0px, calc((100vw - 32px - var(--stage)) / 2 - var(--side) - 10px));
   --shift: clamp(calc(-1 * var(--slack)), calc((var(--left) - var(--right)) / 2), var(--slack));
   transform: translateX(var(--shift));
   transition: transform 0.25s ease;
@@ -522,8 +511,15 @@ fieldset:disabled {
   margin-left: 4px;
 }
 
+/* The canvas is added by JavaScript after the page loads, so the empty slot
+   keeps its 4:3 space from the start: nothing below it jumps (no layout shift). */
+.canvas-slot {
+  aspect-ratio: 4 / 3;
+}
+
 .sim-canvas {
   display: block;
+  box-sizing: border-box; /* the border sits inside the slot's 4:3 box */
   width: 100%;
   height: auto;
   aspect-ratio: 4 / 3;
@@ -702,7 +698,6 @@ fieldset:disabled {
     padding-bottom: calc(var(--bottombar) + 30px);
   }
 
-  .topbar .drawer-toggle,
   .stage .controls {
     display: none;
   }
@@ -994,6 +989,7 @@ fieldset:disabled {
 .app.maximized .canvas-slot {
   width: 100%;
   height: 100%;
+  aspect-ratio: auto;
 }
 
 /* ---- intro card: what the frame shows before Start */
@@ -1106,6 +1102,7 @@ fieldset:disabled {
 
 .app.maximized.chrome-hidden .stage .controls,
 .app.maximized.chrome-hidden .view-controls,
+.app.maximized.chrome-hidden .field-dock,
 .app.maximized.chrome-hidden .stats {
   opacity: 0;
   pointer-events: none;
@@ -1248,4 +1245,504 @@ fieldset:disabled {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
+}
+
+/* ---- field dock: the atom tabs' live controls, on the frame (top left),
+   usable before Start and while the simulation runs. */
+
+.field-dock {
+  --e-color: rgb(255, 184, 71);
+  --b-color: rgb(97, 214, 255);
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  width: min(300px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  background: rgba(24, 24, 24, 0.86);
+  border: 1px solid #444;
+  border-radius: 8px;
+  backdrop-filter: blur(4px);
+  font-size: 0.82rem;
+  scrollbar-width: thin;
+}
+
+.field-dock:not(.open) {
+  width: auto;
+}
+
+.field-dock .dock-head {
+  display: flex;
+  align-items: center;
+}
+
+.field-dock .dock-explain {
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  color: #aaa;
+}
+
+.field-dock .dock-explain.active {
+  border-color: #bbb;
+  color: #eee;
+}
+
+.field-dock .dock-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+}
+
+.field-dock .dock-summary {
+  flex: 1;
+  color: #aaa;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.field-dock .dock-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 2px 10px 10px;
+}
+
+.field-dock .dock-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field-dock .dock-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.field-dock input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.field-dock .dock-value {
+  min-width: 82px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #ddd;
+}
+
+.field-dock .dock-switch {
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  font-weight: 700;
+  color: #888;
+}
+
+.field-dock .electric .dock-switch.active {
+  background: var(--e-color);
+  border-color: var(--e-color);
+  color: #111;
+}
+
+.field-dock .magnetic .dock-switch.active {
+  background: var(--b-color);
+  border-color: var(--b-color);
+  color: #111;
+}
+
+.field-dock .dock-axes {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.field-dock .dock-axes button {
+  min-width: 30px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+
+.field-dock .dock-axes button.wide {
+  font-size: 0.8rem;
+}
+
+.field-dock .electric .dock-axes button.active {
+  border-color: var(--e-color);
+  color: var(--e-color);
+}
+
+.field-dock .magnetic .dock-axes button.active,
+.field-dock .own .dock-axes button.active {
+  border-color: var(--b-color);
+  color: var(--b-color);
+}
+
+.field-dock .dock-label {
+  font-weight: 600;
+}
+
+.field-dock .dock-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #ccc;
+  cursor: pointer;
+}
+
+.field-dock .dock-note {
+  color: #aaa;
+  line-height: 1.35;
+}
+
+.field-dock .dock-footer {
+  color: #888;
+}
+
+.field-dock .dock-note.warn {
+  color: #ffdd88;
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  /* Phones: below the frame, not over it. */
+  .app:not(.maximized) .field-dock {
+    position: static;
+    width: auto;
+    max-height: none;
+    margin-top: 8px;
+  }
+
+  /* With the dock below the frame, the intro card follows it there too
+     instead of covering it. */
+  .app:not(.maximized) .canvas-holder:has(.field-dock) .intro-card {
+    position: static;
+    margin-top: 8px;
+  }
+}
+
+/* ---- playback panel: on the frame (top right, under the view buttons),
+   opened from the control bar (or the phone's bottom bar), usable at any time. */
+
+.playback-panel {
+  position: absolute;
+  top: 48px;
+  right: 8px;
+  z-index: 3;
+  width: min(320px, calc(100% - 16px));
+  max-height: calc(100% - 56px);
+  overflow-y: auto;
+  padding: 8px 12px 10px;
+  background: rgba(24, 24, 24, 0.92);
+  border: 1px solid #444;
+  border-radius: 8px;
+  backdrop-filter: blur(4px);
+  font-size: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.playback-panel .dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.playback-panel .dock-title {
+  font-weight: 600;
+}
+
+.playback-panel .dock-close {
+  padding: 0 8px;
+  font-size: 1.1rem;
+  line-height: 1.4;
+}
+
+.app.maximized.chrome-hidden .playback-panel {
+  opacity: 0;
+  pointer-events: none;
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  /* Phones: just above the bottom bar, over whatever is behind. */
+  .app:not(.maximized) .playback-panel {
+    position: fixed;
+    top: auto;
+    bottom: calc(var(--bottombar) + 8px);
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-height: 60vh;
+    z-index: 31;
+  }
+}
+
+/* ---- Controls on the simulation frame (field panel, playback panel, view
+   buttons, intro card, notices, and in fullscreen the control bar) are
+   see-through, so the simulation stays visible behind them. No blur: it
+   would hide the particles; a text shadow keeps the writing readable. */
+
+:root {
+  --overlay-bg: rgba(14, 14, 14, 0.42);
+  --overlay-control: rgba(44, 44, 44, 0.45);
+  --overlay-control-hover: rgba(60, 60, 60, 0.6);
+  --overlay-active: rgba(45, 79, 124, 0.62);
+  --overlay-border: rgba(110, 110, 110, 0.45);
+}
+
+.view-controls,
+.intro-card,
+.notice,
+.field-dock,
+.playback-panel,
+.app.maximized .view-controls {
+  background: var(--overlay-bg);
+  border-color: var(--overlay-border);
+  backdrop-filter: none;
+  text-shadow: 0 1px 2px #000;
+}
+
+:is(.field-dock, .playback-panel, .intro-card)
+  :is(button, select, input[type="number"], input[type="text"]),
+.app.maximized .stage .controls button {
+  background: var(--overlay-control);
+  border-color: var(--overlay-border);
+  backdrop-filter: none;
+}
+
+:is(.field-dock, .playback-panel, .intro-card) :is(button, select):hover:not(:disabled),
+.app.maximized .stage .controls button:hover:not(:disabled) {
+  background: var(--overlay-control-hover);
+}
+
+:is(.field-dock, .playback-panel) button.active,
+.view-controls button.active,
+.app.maximized .view-controls button.active,
+.app.maximized .stage .controls button.active {
+  background: var(--overlay-active);
+}
+
+/* The field switches keep their colours, a little see-through too. */
+.field-dock .electric .dock-switch.active {
+  background: color-mix(in srgb, var(--e-color) 70%, transparent);
+}
+
+.field-dock .magnetic .dock-switch.active {
+  background: color-mix(in srgb, var(--b-color) 70%, transparent);
+}
+
+/* Dropdown lists open opaque (the browser draws them over everything). */
+:is(.field-dock, .playback-panel) select option {
+  background: #222;
+}
+
+/* ---- starting conditions: a column of buttons at the frame's left, outside
+   it (live controls sit on the frame), one per category, each opening its own
+   panel beside it. Locked while a run goes on. */
+
+.start-bar {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 10px);
+  width: var(--side);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.start-label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #8a8a8a;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.start-lock {
+  color: #c9a85a;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.start-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.start-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.start-name {
+  color: #9a9a9a;
+  font-size: 0.72rem;
+}
+
+.start-value {
+  font-size: 0.85rem;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.start-chip.active {
+  background: #2d4f7c;
+}
+
+.start-chip:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.start-panel {
+  position: absolute;
+  top: var(--top);
+  left: calc(100% + 10px);
+  z-index: 12;
+  box-sizing: border-box;
+  width: 340px;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  padding: 8px 12px 12px;
+  background: rgba(24, 24, 24, 0.88);
+  border: 1px solid #444;
+  border-radius: 8px;
+  backdrop-filter: blur(6px);
+  font-size: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.start-panel .dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.start-panel .dock-title {
+  font-weight: 600;
+}
+
+.start-panel .dock-close {
+  padding: 0 8px;
+  font-size: 1.1rem;
+  line-height: 1.4;
+}
+
+.app.maximized .start-bar {
+  display: none;
+}
+
+.about-btn {
+  margin-top: 10px;
+  padding: 6px 10px;
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.about-btn.active {
+  background: #2d4f7c;
+}
+
+.about-icon {
+  font-size: 1.05rem;
+  line-height: 1;
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  /* Phones have no room beside the frame: one row above it, scrolling.
+     About is in the bottom bar there. */
+  .about-btn {
+    display: none;
+  }
+
+  .start-bar {
+    position: static;
+    width: 100%;
+    margin-bottom: 6px;
+  }
+
+  .start-label {
+    flex-direction: row;
+    gap: 8px;
+  }
+
+  .start-chips {
+    flex-direction: row;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .start-chip {
+    width: auto;
+    flex: none;
+  }
+
+  .start-panel {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--bottombar) + 8px);
+    width: auto;
+    max-height: 60vh;
+  }
+}
+
+/* Closes a drawer from inside (its button beside the frame is under it). */
+.drawer-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  padding: 0 9px;
+  font-size: 1.15rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  .drawer.left .drawer-close {
+    display: none;
+  }
+}
+
+/* Keep the charts' heading clear of the drawer's close button. */
+.drawer.right .panel > .chart-header:first-child,
+.drawer.right .panel > h2:first-child {
+  padding-right: 40px;
+}
+
+/* Desktop: the strip at the screen's right edge that slides closed charts in. */
+.charts-edge {
+  position: fixed;
+  top: var(--topbar);
+  right: 0;
+  bottom: 0;
+  z-index: 9;
+  width: 24px;
 }

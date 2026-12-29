@@ -7,8 +7,8 @@
 Interactive many-particle simulations in six tabs: star clusters forming
 (the landing tab), a galaxy with dark matter, gas and an active nucleus,
 galaxies tearing tidal tails out of each other, moons torn into planetary
-rings, and two tabs that tell why atoms need quantization (the classical
-atom, then the Bohr atom).
+rings, and two tabs that tell why atoms need quantization (classical
+particles, then the Bohr atom).
 
 **Live at [www.sarate.com.br](https://www.sarate.com.br)**
 
@@ -139,7 +139,7 @@ and Juri Toomre explained tidal tails and bridges in 1972 (`lib/tidal.js`):
   other galaxy. Stars coloured by age, or (Origin colours) by the galaxy
   they came from.
 
-A Hubble tuning-fork card in the setup of both galaxy tabs marks the types
+A Hubble tuning fork inside the galaxy-type panel of both galaxy tabs marks the types
 in use, and picks a type when clicked.
 
 ## Planetary rings
@@ -175,25 +175,93 @@ Hyodo, Charnoz et al. (2017) and Crida & Charnoz (2012):
   moonlets, ring, planet) and the ring's radial profile against the Roche
   limit.
 
-## Classical atom
+## Classical particles
 
-![Electrons and protons as classical point charges, pairing up and radiating](docs/demo-classical-atom.webp)
+![Electrons and protons as classical point charges in a turning 3D box, pairing up and radiating](docs/demo-classical-particles.webp)
 
-Point charges with Coulomb forces (plus gravity, at the real ratio
-ke·e² / (G·mp²) ≈ 1.24 × 10³⁶, so it's invisible whenever charges are present).
-Electrons and protons bind into classical "atoms", which run into all of
-classical physics' problems:
+Point charges with classical electromagnetism and no quantum rules: Coulomb
+forces (plus gravity, at the real ratio ke·e² / (G·mp²) ≈ 1.24 × 10³⁶, so it's
+invisible whenever charges are present), the external fields, the charges' own
+magnetism, and radiation. There are no real atoms here, only particles.
+Electrons and protons do bind into classical "atoms" (Rutherford's planetary
+picture), and those run into all of classical physics' problems:
 
 - **No natural size.** Bound pairs take any binding energy. The deepest one is
   set only by the arbitrary particle size ε (ke·e²/ε). Shrink ε and it grows
   without limit.
 - **Radiation (Larmor).** Orbiting charges radiate continuously and spiral in,
-  emitting a continuum instead of spectral lines.
+  emitting a continuum instead of spectral lines. Circling in a magnetic field
+  counts too (cyclotron radiation, at ħ·ω_c).
+- **Pairs that shrink to nothing.** As a pair radiates it shrinks, so it
+  collides less and less with other pairs, and some heat in the pairs' motion
+  stays trapped: the gas never cools all the way. Real atoms keep their size.
 - **Ever-smaller time steps.** Tighter orbits are faster, and the run slows down.
+
+The setup chooses the number and kinds of particles, their masses and size, the
+initial temperature (down to 0 K, where every particle starts at rest), 3D or
+2D, and the box size (½× to 3× each side, same number of particles).
+Temperatures are shown in eV, kelvin and degrees Celsius.
+
+**Radiation reaction (Landau–Lifshitz).** Each charge loses exactly Larmor's
+power, P = (2/3)·ke·q²·a²/c³, through the low-speed Landau–Lifshitz force
+F = m·τ·da/dt, with τ = (2/3)·ke·q²/(m·c³), where da/dt is the rate of change of
+the forces from the other charges and the fields. The Schott energy, m·τ·v·a,
+is part of the energy total, so the ledger balances exactly. The recoil
+conserves momentum, so a pair's centre of mass stays put. It leaves out
+relativity and holds only while a charge loses a small share of its energy per
+turn (not at c ÷ 100 in tight orbits).
+
+**The emitted spectrum** is the charges' real classical spectrum: the engine
+samples each charge's acceleration at fixed steps of simulated time, Fourier
+transforms it in windows of 256 samples (about 6 frames, a Hann window), and
+shares the Larmor energy booked in each window out over frequency by |ã(ω)|².
+An orbit gives a line, a dive through a proton a broad continuum. The
+resolution is 0.23 eV, and the chart header shows the energy still being
+analysed, so the chart and Radiated always add up.
+
+**The light.** With radiation on, the frame shows the light the charges give off:
+the radiation field of each accelerating charge (the far-field part of the
+Liénard–Wiechert field of a slow charge),
+E = (ke·q/c²)·n × (n × a(t_r))/R, taken at the retarded time t_r = t − R/c, so
+the field at a point is what the charge did when its light left. The fields of
+all charges are added as vectors, so waves reinforce and cancel (interference).
+It's computed on the GPU on a grid of cells, from a history of each charge's
+position and acceleration that the engine records at fixed steps of simulated
+time: in 2D on the box's plane, in 3D through the whole volume (48 cells a
+side), drawn by marching along each line of sight and adding up the light, as
+you'd see glowing gas. The power these waves carry is exactly Larmor's formula,
+so the energy ledger already counts it. Even at c ÷ 100, light crosses the box
+in about 12 frames, so slow the playback down to watch the waves travel.
+
+- **Brightness** is the light's real intensity, I = c·|E|²/(4π·ke), on one
+  fixed scale, so a lone charge looks dim, a radiating gas bright, and at the
+  real c the light is far too weak to see.
+- **Colours.** Each wave takes the colour of its photons, ħω, with ω measured
+  from how fast its charge's acceleration was changing,
+  ω² = ⟨|da/dt|²⟩/⟨|a|²⟩, and Doppler-shifted by the charge's motion,
+  ω/(1 − n·v/c). That is exact for an orbit and a typical value otherwise. The
+  light is drawn as bright as the eye sees it (the photopic luminosity V(λ)):
+  infrared and ultraviolet don't show, deep red and violet glow dimly. The
+  Emitted spectrum chart shows all of it, in the same colours.
+- **A change of c** doesn't erase the light already on its way: it keeps its
+  old speed until it leaves the box, alongside the new light.
+
+The limits of the light:
+
+- the waves are drawn, but they don't push the charges;
+- slow charges only (no relativistic beaming);
+- coarser in 3D, where the shortest waves blur out sooner;
+- the walls don't reflect light;
+- light from before and after a change of c doesn't interfere;
+- at most 2,048 particles.
+
+It runs in 3D (a cube) or 2D (a flat box), and takes the same external fields,
+walls and the charges' own magnetism as the Bohr tab (see
+[External fields](#external-fields-and-the-charges-own-magnetism-atom-tabs)).
 
 ## Bohr atom (semi-classical)
 
-![A hydrogen gas in the Bohr model: atoms drawn by the size of their energy level, among free protons and electrons](docs/demo-bohr-atom.webp)
+![A hydrogen gas in the Bohr model, in a turning 3D box: atoms drawn by the size of their energy level, among free protons and electrons](docs/demo-bohr-atom.webp)
 
 Hydrogen with Bohr's rule L = nħ. Atoms are particles carrying a level n, with
 energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
@@ -209,23 +277,122 @@ energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
   rates and emit sharp lines (Lyman, Balmer).
 - **Levels above n_max are dropped.** At the chosen density those orbits would
   overlap their neighbours (pressure ionization).
+- **3D or 2D.** By default the gas fills a cube with the same mean spacing as
+  the flat 800 × 600 px box, so densities, collision rates and n_max match. In
+  3D the collision weights become P(m) ∝ gₘ·σₘ²·Kₘ (cross-section × density of
+  states), which keeps detailed balance.
+- **External fields** ionize atoms and split their lines, and moving charges
+  can feel each other's magnetism (next section).
 - **Its own limits** are listed in the app: no molecules, hydrogen only,
   statistical transition rules, emission rates borrowed from quantum mechanics,
-  and a 2D world.
+  first-order line shifts from the lab fields only, uniform and steady fields,
+  only the slow-charge part of the charges' own magnetism, soft walls that
+  don't absorb charges, and (in 2D) a flat world.
+
+## External fields and the charges' own magnetism (atom tabs)
+
+The fields are not part of the starting conditions: they sit in a panel on the
+frame (below it on a phone), together with the charges' own magnetism,
+radiation (off, or c at its real value or divided by 10, 30 or 100; c ÷ 30 by
+default), the walls' temperature and, in Classical particles, the switch for
+drawing the light. Every change acts at once, before Start or in the middle of
+a run, without starting over.
+
+Both atom tabs take a uniform electric field E (10⁵–10¹¹ V/m) and magnetic field
+B (1–10⁴ T), each switched on or off, tuned on a slider and pointed along ±x,
+±y or ±z. Axes are right-handed: x to the right, y down the screen and z into
+it at the starting view. The box shows each field as an arrow through its
+centre (E amber, B cyan) that turns with the camera. In 2D, E lies in the plane
+and B points into (⊗) or out of (⊙) the screen, so the forces stay in the
+plane. Strengths are real SI values, converted through
+atomic units (5.14 × 10¹¹ V/m and 2.35 × 10⁵ T). A frame is about a
+femtosecond, so effects show within seconds only at strengths found near
+magnetic white dwarfs.
+
+- **Lorentz force** q·(E + v × B) on every charge. E is an ordinary force with
+  potential energy −q·E·r. B does no work: it turns each velocity about B at
+  the cyclotron frequency ω = |q|·B/m. That rotation is solved exactly in two
+  half steps around the drift, so the integrator stays time-reversible and
+  volume-preserving, like the Boris scheme of plasma codes
+  ([Qin et al. 2013](https://ui.adsabs.harvard.edu/abs/2013PhPl...20h4503Q)), and
+  steps stay below 0.3/ω. Crossed fields give the E × B drift, the same for
+  electrons and protons; the plasma's own charges screen the applied E.
+- **Field ionization (Bohr tab).** In its own frame a moving atom feels
+  F = E + v × B. The tilted Coulomb well has a saddle at energy −2√F, so level n
+  spills over when F ≥ 1/(16·n⁴) atomic units, the classical threshold measured
+  for hydrogen's Rydberg states. The electron appears at the saddle, 1/√F down
+  the field. The energy comes from the field and, for the motional part, from
+  the atom's motion: the pair's pseudomomentum Σ(m·v + q·B × r) is conserved, so
+  the centre of mass slows by exactly the work the motional field does.
+  Recombination only forms levels that survive the field.
+- **Stark and Zeeman shifts (Bohr tab).** To first order, level n in fields E
+  and B splits like two independent spins j = (n − 1)/2 precessing at
+  ω₁,₂ = |ω_L ± ω_S|, with ω_L = B/2 and ω_S = (3n/2)·E in atomic units (Pauli's
+  result; see [Demkov et al.](https://arxiv.org/abs/physics/9812022) and
+  [Valent 2003](https://arxiv.org/abs/quant-ph/0212010)). With B alone that is the
+  normal Zeeman effect, m·μ_B·B; with E alone, the linear Stark effect
+  (3/2)·n·k·E. Each atom carries its sublevel. Collisions, recombination and
+  emission draw sublevels with the rest of the state, decays keep
+  Δ(m₁ + m₂) = 0, ±1, and the shifts are part of the internal energy. The
+  "Line shifts" chart shows each photon's offset from its unshifted line.
+- **Booking.** Switching or tuning a field changes the charges' potential energy
+  and the atoms' shifts at once. That energy comes from outside and is booked
+  as outside work, so the energy error still measures only the integrator.
+- **Soft walls with a temperature.** A wall pushes back with
+  U = A·e^(−d/λ) (A = 1000 Ry, λ = 0.5 px, about a Bohr radius), so a bounce
+  takes real time and distance, accelerates the charge and radiates. How much
+  light a bounce gives depends on λ, a choice of the model. The walls also have
+  a temperature of their own (the Walls slider; it follows the starting
+  temperature until you move it, and 0 K makes them pure absorbers of motion):
+  in the wall's skin a particle feels friction and random kicks at about
+  10¹⁴ per second, the rate a solid's atoms vibrate at, until it moves at the
+  wall's temperature. That heat is booked as outside work. Without it, ions
+  bounce almost forever, because a proton radiates about 80,000 times less of
+  its energy per bounce than an electron. The wall's own atoms aren't
+  simulated, the kicks don't radiate, the walls don't absorb charges, and they
+  hold no charges or currents, so they don't shield the field as metal would.
+  In the Bohr tab, atoms that change size next to a wall (collisions,
+  ionization, recombination) pay the wall's energy out of their own budget.
+- **The charges' own magnetism.** A moving charge makes a magnetic field too,
+  and every other moving charge feels it. Each charge j adds
+  B = ke·q_j·v_j × r / (c²·r³) at every other charge (Biot–Savart for a slow
+  point charge, the magnetic part of the
+  [Darwin model](https://en.wikipedia.org/wiki/Darwin_Lagrangian), softened
+  like the Coulomb force). This field joins the external B in the exact
+  rotation above, so it does no work and needs no entry in the energy ledger.
+  Two charges moving side by side attract magnetically, by (v/c)² of their
+  Coulomb force.
+  - At the real speed of light this is tiny: (v/c)² ≈ 1/19,000 for an electron
+    in hydrogen's ground state, and under 1/200,000 for the gas as a whole,
+    too weak to see. The panel can shrink c by 10, 30 or 100, which
+    makes the effect 100, 900 or 10,000 times stronger; it then shows the share
+    of magnetic to electric forces, and warns when the fastest charge passes
+    0.3 c, where the slow-charge formula stops being accurate.
+  - It costs time: all pairs are summed once more (on the GPU in the same pass as
+    the Coulomb forces), and runs play at about half the speed.
+  - Left out: induction (the electric field of changing currents), the delay
+    while fields travel, and radiation from one charge to another. Momentum of
+    the charges alone is not conserved, because the field itself carries
+    momentum.
 
 ## Measurements (atom tabs)
 
-Temperature is measured from the ensemble (⟨KE⟩ relative to the local flow),
-never per particle. The side charts show:
+Temperature is measured from the ensemble (⟨KE⟩ relative to the local flow,
+with 2 or 3 degrees of freedom), never per particle, and shown in eV, kelvin and
+degrees Celsius. It is a true temperature only in equilibrium, when the
+kinetic energies follow the Maxwell–Boltzmann curve. The side charts show:
 
-- the kinetic energy distribution against Maxwell–Boltzmann;
+- the kinetic energy distribution against Maxwell–Boltzmann (in 2D or 3D);
 - phase space (x, vₓ);
 - level populations against Boltzmann (Bohr tab), or bound-pair binding
   energies (classical tab);
+- the line shifts caused by the fields (Bohr tab, while a field is on);
 - the emitted spectrum.
 
-The energy error counts kinetic + potential + internal + radiated energy, so it
-measures only the integrator.
+The energy error counts kinetic + potential + internal + radiated energy (with
+the Schott energy of radiation reaction), plus the work done from outside
+(fields switched or tuned, heat exchanged with the walls), so it measures only
+the integrator.
 
 ## Units (atom tabs)
 
@@ -237,15 +404,35 @@ energy ledger.
 
 ## Viewing
 
-Drag the frame to move around (in 3D: to rotate; shift-drag or two fingers
-pan), zoom with the wheel, a pinch or the − / + buttons, and ⌖ (or a
-double-click) recentres on the centre of mass. ⤢ fills the screen with the
-simulation; the charts then float over it, nearly transparent, and the controls
-hide after a few seconds until you tap the screen or move the mouse.
+Drag the frame to move around (in 3D: to rotate, with x right, y down and z
+into the screen at the start; shift-drag or two fingers pan), zoom with the
+wheel, a pinch or the − / + buttons, and ⌖ (or a double-click) recentres on the
+centre of mass. ⤢ fills the screen with the simulation; the charts then float
+over it, nearly transparent, and the controls hide after a few seconds until
+you tap the screen or move the mouse.
+
+The starting conditions sit in a column beside the frame, one button per
+category (for example particles, masses, temperature, space), each opening its
+own panel. They are locked while a run goes on, because they only matter at
+the start; New setup unlocks them. "About this model", at the foot of the
+column, opens the tab's summary and its limits. In the Galaxy and Tidal tails
+tabs the Hubble tuning fork sits inside the galaxy-type panel, so clicking a
+shape sets the type.
+
+Everything else changes at any time, also mid-run, from see-through controls on
+the frame: the playback button (next to zoom and ⌖, once a run starts) opens
+the simulation speed, the frame rate limit, the integration accuracy and (Star
+cluster) the star drawing size; the atom tabs add their field panel. Panels that
+open on demand close when you click outside them or press Esc.
+
+The charts slide in from the right when a run starts or resumes, stay until you
+close them with their ×, and come back when the pointer reaches the right edge
+of the screen. They exist only while there is a run.
 
 On a phone held upright the frame sits on top with the charts below it, the
-controls in a bar at the bottom, and the setup in a sheet you drag up by its
-handle. In fullscreen the charts become a drawer from the side.
+controls in a bar at the bottom, and the starting conditions in a sheet you
+drag up by its handle. In fullscreen the charts become a drawer from the side,
+with a Charts button.
 
 ## Numerics and performance
 
@@ -253,12 +440,24 @@ handle. In fullscreen the charts become a drawer from the side.
   step uses the N-body criterion h = η·√(ε/|a|) plus a travel limit, and is
   re-evaluated before every step. Contact events (mergers) synchronize the
   half-step velocities to the contact instant before booking energy.
+- **A stiffness limit** keeps close encounters resolved: h ≤ √η/ω, where ω² is
+  the largest |C|/(m·(r² + ε²)^{3/2}) among a particle's partners (C = ke·q₁q₂
+  or G·m₁m₂), summed on the GPU with the forces. It costs the dense tabs some
+  speed (Star cluster about 0.50× → 0.41× real time) and stops isolated tight
+  pairs from gaining energy.
+- **Charges** also move at most η/2 of their size ε per step, and their step is
+  time-symmetric: the average of the step rules at its start and its predicted
+  end (from the jerk), after
+  [Hut, Makino & McMillan 1995](https://ui.adsabs.harvard.edu/abs/1995ApJ...443L..93H).
+  Together they keep a radiating electron's plunge through a proton from
+  creating energy, and the Bohr tab's energy error under 0.1%.
 - **Slow motion.** When a frame would need too many steps or more than 30 ms of
   physics, it advances less simulated time instead of losing accuracy, and the
   UI says so.
 - **Exact all-pairs forces on the GPU** (WebGL2 fragment shader), with the same
   sums on the CPU when WebGL2 is missing.
-- **Hard-disk contacts** with continuous collision detection on a uniform grid.
+- **Hard-disk (in 3D, hard-sphere) contacts** with continuous collision
+  detection on a uniform grid.
 - **Everything runs in a Web Worker** that renders into an OffscreenCanvas.
 
 ## Running locally
@@ -308,17 +507,27 @@ visitors, without cookies.
 
 - `app/`: the Next.js App Router page, layout (metadata, analytics), global
   styles and icon
-- `components/Simulation.js`: tabs, setup panels, playback and stats (UI only)
+- `components/Simulation.js`: tabs, the starting-conditions column, the atom
+  tabs' field panel, playback and stats (UI only)
 - `components/Charts.js`: ensemble charts
 - `components/HubbleFork.js`: the tuning-fork diagram of galaxy types
 - `components/Icons.js`: the monochrome line icons
 - `lib/simulation.worker.js`: simulation loop, runs off the main thread
-- `lib/engine.js`: integrator, forces, contacts, Bohr transitions, radiation
-- `lib/gpuForces.js`: all-pairs forces on the GPU
+- `lib/engine.js`: integrator, forces, external fields, the charges' own
+  magnetism, soft walls and their temperature, contacts, Bohr transitions,
+  field ionization, Stark and Zeeman shifts, radiation reaction and the
+  emitted spectrum
+- `lib/gpuForces.js`: all-pairs forces on the GPU (flat, 3D gravity or 3D charges),
+  and the charges' own magnetic field in the same pass
 - `lib/renderer.js`: WebGL point-sprite renderer
+- `lib/waves.js`: the light of the Classical particles tab (retarded radiation
+  fields of the charges, coloured by frequency and seen as the eye would,
+  computed and drawn on the GPU)
 - `lib/diagnostics.js`: temperatures, histograms, phase space, bound pairs
-- `lib/physics.js`: units, constants, Bohr levels, emission rates
-- `lib/setup.js`: initial conditions (charges, hydrogen, star clusters)
+- `lib/physics.js`: units, constants, Bohr levels, emission rates, field units,
+  ionization thresholds and the magnetism levels
+- `lib/setup.js`: initial conditions (charges and hydrogen in a 2D or 3D box, star
+  clusters)
 - `lib/stellar.js`: stellar evolution (lifetimes, giants, white dwarfs, neutron stars)
 - `lib/sph.js`: galaxy gas (SPH, cooling, star formation, supernova feedback)
 - `lib/agn.js`: the galaxy's central black hole (accretion, luminosity, feedback)
