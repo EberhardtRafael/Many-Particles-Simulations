@@ -1000,66 +1000,69 @@ export default function Simulation() {
               )}
             </div>
           )}
+          {/* Legend, stats and events: a see-through strip along the frame's
+              bottom edge (below the frame on a phone). */}
+          <div className="frame-info">
+            <Legend
+              mode={mode}
+              velocityMap={!!playback.velocityMap}
+              originColors={!!playback.originColors}
+              zoom={zoom}
+              nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)}
+              settings={activeSettings}
+            />
+            {statusLine}
+            {!isSetup && mode === "galaxy" && stats.charts?.curve && (
+              <p className="hint events">
+                {stats.charts.particles.toLocaleString()} particles (stars and gas), each ≈{" "}
+                {formatSolarMasses((activeSettings.discMass * 1e10) / stats.charts.particles)} ·
+                dark matter {stats.darkMatter ? "on" : "off"}
+                {stats.charts.outside > 0 &&
+                  ` · ${stats.charts.outside.toLocaleString()} beyond the view`}
+              </p>
+            )}
+            {!isSetup && mode === "rings" && stats.charts?.shares && (
+              <p className="hint events">
+                Biggest body {(100 * stats.charts.shares.biggest).toFixed(0)}% · other moonlets{" "}
+                {(100 * stats.charts.shares.moonlets).toFixed(0)}% ({stats.charts.moonlets}) · ring{" "}
+                {(100 * stats.charts.shares.ring).toFixed(0)}%
+                {stats.charts.shares.escaped > 0.005 &&
+                  ` · escaping ${(100 * stats.charts.shares.escaped).toFixed(0)}%`}{" "}
+                · fell on the planet {(100 * stats.charts.shares.planet).toFixed(0)}% of the grains
+              </p>
+            )}
+            {!isSetup && mode === "tidal" && stats.charts?.stars > 0 && (
+              <p className="hint events">
+                {stats.charts.stars.toLocaleString()} tracer stars · in tails and bridges{" "}
+                {(100 * stats.charts.tails).toFixed(0)}%
+                {stats.charts.captured > 0 &&
+                  ` · captured by the other galaxy ${(100 * stats.charts.captured).toFixed(0)}%`}
+              </p>
+            )}
+            {!isSetup && mode === "gravity" && stats.charts && (
+              <p className="hint events">
+                Stars {stats.charts.stars.toLocaleString()}
+                {stats.charts.outside > 0 &&
+                  ` (${stats.charts.outside.toLocaleString()} beyond the view)`}{" "}
+                · mergers {stats.events.merger.toLocaleString()} · collision heat{" "}
+                {(stats.heatFraction * 100).toFixed(1)}% of the initial energy
+              </p>
+            )}
+            {!isSetup && mode === "atomic" && stats.events && (
+              <p className="hint events">
+                Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
+                {stats.events.deexcitation.toLocaleString()} · ionizations{" "}
+                {stats.events.ionization.toLocaleString()}
+                {stats.events.fieldIonization > 0 &&
+                  ` (${stats.events.fieldIonization.toLocaleString()} by the field)`}{" "}
+                · recombinations {stats.events.recombination.toLocaleString()}
+                {radiationOn && ` · photons ${stats.events.emission.toLocaleString()}`}
+              </p>
+            )}
+          </div>
         </div>
 
         {error && <p className="error">{error}</p>}
-
-        <Legend
-          mode={mode}
-          velocityMap={!!playback.velocityMap}
-          originColors={!!playback.originColors}
-          zoom={zoom}
-          nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)}
-          settings={activeSettings}
-        />
-        {statusLine}
-        {!isSetup && mode === "galaxy" && stats.charts?.curve && (
-          <p className="hint events">
-            {stats.charts.particles.toLocaleString()} particles (stars and gas), each ≈{" "}
-            {formatSolarMasses((activeSettings.discMass * 1e10) / stats.charts.particles)} · dark
-            matter {stats.darkMatter ? "on" : "off"}
-            {stats.charts.outside > 0 &&
-              ` · ${stats.charts.outside.toLocaleString()} beyond the view`}
-          </p>
-        )}
-        {!isSetup && mode === "rings" && stats.charts?.shares && (
-          <p className="hint events">
-            Biggest body {(100 * stats.charts.shares.biggest).toFixed(0)}% · other moonlets{" "}
-            {(100 * stats.charts.shares.moonlets).toFixed(0)}% ({stats.charts.moonlets}) · ring{" "}
-            {(100 * stats.charts.shares.ring).toFixed(0)}%
-            {stats.charts.shares.escaped > 0.005 &&
-              ` · escaping ${(100 * stats.charts.shares.escaped).toFixed(0)}%`}{" "}
-            · fell on the planet {(100 * stats.charts.shares.planet).toFixed(0)}% of the grains
-          </p>
-        )}
-        {!isSetup && mode === "tidal" && stats.charts?.stars > 0 && (
-          <p className="hint events">
-            {stats.charts.stars.toLocaleString()} tracer stars · in tails and bridges{" "}
-            {(100 * stats.charts.tails).toFixed(0)}%
-            {stats.charts.captured > 0 &&
-              ` · captured by the other galaxy ${(100 * stats.charts.captured).toFixed(0)}%`}
-          </p>
-        )}
-        {!isSetup && mode === "gravity" && stats.charts && (
-          <p className="hint events">
-            Stars {stats.charts.stars.toLocaleString()}
-            {stats.charts.outside > 0 &&
-              ` (${stats.charts.outside.toLocaleString()} beyond the view)`}{" "}
-            · mergers {stats.events.merger.toLocaleString()} · collision heat{" "}
-            {(stats.heatFraction * 100).toFixed(1)}% of the initial energy
-          </p>
-        )}
-        {!isSetup && mode === "atomic" && stats.events && (
-          <p className="hint events">
-            Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
-            {stats.events.deexcitation.toLocaleString()} · ionizations{" "}
-            {stats.events.ionization.toLocaleString()}
-            {stats.events.fieldIonization > 0 &&
-              ` (${stats.events.fieldIonization.toLocaleString()} by the field)`}{" "}
-            · recombinations {stats.events.recombination.toLocaleString()}
-            {radiationOn && ` · photons ${stats.events.emission.toLocaleString()}`}
-          </p>
-        )}
       </main>
 
       <aside

@@ -255,7 +255,9 @@ button.link:disabled {
    drawers, so it can't change while the simulation runs. */
 
 .stage {
-  --chrome: calc(var(--topbar) + 200px);
+  /* Above the frame: the Start / Pause bar (the legend and stats sit
+     inside the frame, along its bottom edge). */
+  --chrome: calc(var(--topbar) + 72px);
   /* Room on both sides for the starting-conditions column (kept
      symmetric so the frame stays centred). */
   --side: 172px;
@@ -712,6 +714,21 @@ fieldset:disabled {
     transform: none;
   }
 
+  .frame-info {
+    position: static;
+    padding: 8px 0 0;
+    background: none;
+    text-shadow: none;
+  }
+
+  /* The strip flows below the frame here, so the intro card is placed
+     from the frame's own bottom edge (the frame is 4:3, var(--stage) wide). */
+  .canvas-holder .intro-card {
+    bottom: auto;
+    top: calc(var(--stage) * 3 / 4 - 8px);
+    transform: translateY(-100%);
+  }
+
   .charts-inline {
     padding: 12px 8px 16px;
   }
@@ -823,6 +840,43 @@ fieldset:disabled {
   position: relative;
 }
 
+/* Legend, stats and events float over the frame's bottom edge, see-through,
+   and let drags through to the canvas (only the stats' tooltips catch the
+   pointer). */
+.frame-info {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  bottom: 1px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 10px 5px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0));
+  pointer-events: none;
+  text-shadow: 0 1px 2px #000;
+}
+
+.frame-info .legend,
+.frame-info .events {
+  font-size: 0.78rem;
+}
+
+.frame-info .stats {
+  font-size: 0.8rem;
+}
+
+.frame-info [title] {
+  pointer-events: auto;
+}
+
+/* The intro card sits above the strip. */
+.canvas-holder .intro-card {
+  bottom: 64px;
+}
+
 .sim-canvas {
   cursor: grab;
   touch-action: none; /* drags pan the view instead of scrolling the page */
@@ -929,6 +983,12 @@ fieldset:disabled {
 
 .app.maximized .view-controls button.active {
   background: #2d4f7c;
+}
+
+.app.maximized .frame-info {
+  position: static;
+  padding: 0;
+  background: none;
 }
 
 .app.maximized .stats {
@@ -1430,6 +1490,7 @@ fieldset:disabled {
      instead of covering it. */
   .app:not(.maximized) .canvas-holder:has(.field-dock) .intro-card {
     position: static;
+    transform: none;
     margin-top: 8px;
   }
 }
