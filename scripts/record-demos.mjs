@@ -40,7 +40,8 @@ const slider = (label, value) => (page) =>
 // seconds: how long to record; every: ms between screenshots; skip: seconds
 // cut from the start; size: width of the animation in pixels; brighten
 // (optional): lifts the mid-tones of dim scenes for the README, keeping the
-// black sky black, without touching the simulation.
+// black sky black, without touching the simulation. turn (optional): turns a
+// 3D camera by dragging this many pixels sideways between screenshots.
 const DEMOS = {
   galaxy: {
     file: "hero-galaxy.webp",
@@ -95,11 +96,14 @@ const DEMOS = {
     size: 800,
   },
   classical: {
-    file: "demo-classical-atom.webp",
-    tab: "Classical atom",
-    // Radiating charges spiral into each other: the classical atom's flaw.
-    setup: [select(/^Radiation/, "c30")],
-    zoomClicks: 4,
+    file: "demo-classical-particles.webp",
+    tab: "Classical particles",
+    // Radiating charges spiral into each other and shine (radiation is on
+    // at c ÷ 30 by default): the classical atom's flaw.
+    setup: [],
+    // The 3D cube, turning slowly so its depth shows.
+    zoomClicks: 1,
+    turn: 1.5,
     width: 1280,
     height: 720,
     seconds: 25,
@@ -111,19 +115,21 @@ const DEMOS = {
     file: "demo-bohr-atom.webp",
     tab: "Bohr atom",
     setup: [],
-    zoomClicks: 3,
+    zoomClicks: 1,
+    turn: 1.5,
     width: 1280,
     height: 720,
     seconds: 25,
     every: 200,
     skip: 0,
-    size: 800,
+    // Translucent, overlapping atoms compress poorly: a smaller image.
+    size: 640,
   },
 };
 
 // Hides the app's own controls and overlays: only the simulation is recorded.
 const RECORDING_CSS = `
-  .stage .controls, .view-controls, .stats, .notice, .legend, .bottombar { visibility: hidden !important; }
+  .stage .controls, .view-controls, .stats, .notice, .legend, .bottombar, .field-dock, .charts-edge { visibility: hidden !important; }
   html, body { overflow: hidden !important; }
 `;
 
@@ -171,18 +177,32 @@ async function record(name, demo, framesDir) {
       await page.getByRole("button", { name: "Zoom in" }).click();
     }
     await page.getByTitle("Fill the screen with the simulation").click();
-    const charts = page.getByTitle("Show or hide the charts");
-    if ((await charts.getAttribute("class"))?.includes("active")) await charts.click();
+    // The charts slide in at Start; close them with their ×.
+    const closeCharts = page.getByRole("button", { name: "Close charts" });
+    if (await closeCharts.isVisible().catch(() => false)) await closeCharts.click();
     await page.addStyleTag({ content: RECORDING_CSS });
+    // A drag across the frame turns a 3D camera: hold the button down and
+    // move a little before each screenshot.
+    const box = await page.locator("canvas").first().boundingBox();
+    let dragX = box.x + box.width * 0.3;
+    if (demo.turn) {
+      await page.mouse.move(dragX, box.y + box.height / 2);
+      await page.mouse.down();
+    }
 
     const t0 = Date.now();
     let i = 0;
     while (Date.now() - t0 < demo.seconds * 1000) {
+      if (demo.turn) {
+        dragX += demo.turn;
+        await page.mouse.move(dragX, box.y + box.height / 2);
+      }
       const file = path.join(framesDir, `f${String(i).padStart(4, "0")}.png`);
       await page.screenshot({ path: file, timeout: 10000 });
       i++;
       await page.waitForTimeout(Math.max(0, i * demo.every - (Date.now() - t0)));
     }
+    if (demo.turn) await page.mouse.up();
     return i;
   } finally {
     await browser.close();

@@ -40,7 +40,7 @@ const PATHS = {
       <path d="M7.8 10.2C4.2 11.4 2.4 13 3 14.2c.9 1.8 6.4 1 12.2-1.8S22 6.6 21 4.8c-.5-1-2.6-1-5.4-.1" />
     </>
   ),
-  // Classical atom: crossing orbits around a nucleus.
+  // Classical particles: crossing orbits around a nucleus.
   classical: (
     <>
       <ellipse cx="12" cy="12" rx="9" ry="3.6" />

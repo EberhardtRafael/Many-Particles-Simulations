@@ -96,9 +96,9 @@ const LAYOUT = [
 ];
 
 // marks: { code: "first" | "second" | "both" | true }, onPick(code) or null.
-export default function HubbleFork({ marks = {}, onPick = null, caption }) {
+export default function HubbleFork({ marks = {}, onPick = null, caption, title }) {
   return (
-    <figure className="hubble-fork">
+    <figure className="hubble-fork" title={title}>
       <svg viewBox="0 0 320 150" role="img" aria-label="Hubble's tuning fork of galaxy types">
         <defs>
           <radialGradient id="hf-old">
