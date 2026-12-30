@@ -4,6 +4,23 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* The whole page is drawn at 80% on larger screens (as a browser zoom of
+   80% would), so more fits on screen. Zoom also shrinks viewport units, so
+   sizes meant to fill the window use --vw and --vh, which undo it. Phones
+   keep their full size. */
+:root {
+  --ui-zoom: 1;
+  --vw: calc(100vw / var(--ui-zoom));
+  --vh: calc(100dvh / var(--ui-zoom));
+}
+
+@media not ((max-width: 700px) and (orientation: portrait)) {
+  :root {
+    --ui-zoom: 0.8;
+    zoom: 0.8;
+  }
+}
+
 body {
   margin: 0;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -71,14 +88,14 @@ button.link:disabled {
 :root {
   --brandbar: 36px;
   --topbar: calc(var(--brandbar) + 64px);
-  --drawer-left: min(340px, 100vw);
-  --drawer-right: min(400px, 100vw);
+  --drawer-left: min(340px, var(--vw));
+  --drawer-right: min(400px, var(--vw));
 }
 
 .app {
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  min-height: var(--vh);
   /* An open drawer slides the stage sideways with a transform; without this,
      the stage's empty edge past the window made the page scroll sideways.
      `clip` (unlike `hidden`) keeps the sticky top bar working. */
@@ -261,11 +278,14 @@ button.link:disabled {
   /* Room on both sides for the starting-conditions column (kept
      symmetric so the frame stays centred). */
   --side: 172px;
-  --stage: min(calc(100vw - 32px - 2 * var(--side) - 20px), calc((100dvh - var(--chrome)) * 4 / 3));
+  --stage: min(
+    calc(var(--vw) - 32px - 2 * var(--side) - 20px),
+    calc((var(--vh) - var(--chrome)) * 4 / 3)
+  );
   /* Open drawers push the frame sideways (never resize it), as far as the
      free space beside it allows; beyond that they overlap it. */
   /* (Never so far that the starting-conditions column leaves the screen.) */
-  --slack: max(0px, calc((100vw - 32px - var(--stage)) / 2 - var(--side) - 10px));
+  --slack: max(0px, calc((var(--vw) - 32px - var(--stage)) / 2 - var(--side) - 10px));
   --shift: clamp(calc(-1 * var(--slack)), calc((var(--left) - var(--right)) / 2), var(--slack));
   transform: translateX(var(--shift));
   transition: transform 0.25s ease;
@@ -944,8 +964,8 @@ fieldset:disabled {
 }
 
 .app.maximized .canvas-holder {
-  width: 100vw;
-  height: 100dvh;
+  width: var(--vw);
+  height: var(--vh);
 }
 
 .app.maximized .sim-canvas {
@@ -1005,7 +1025,7 @@ fieldset:disabled {
 .app.maximized .drawer.right {
   top: 0;
   z-index: 60;
-  width: min(300px, 45vw);
+  width: min(300px, calc(var(--vw) * 0.45));
   padding: 8px 10px;
   background: rgba(0, 0, 0, 0.22);
   backdrop-filter: none;
@@ -1686,7 +1706,7 @@ fieldset:disabled {
   z-index: 12;
   box-sizing: border-box;
   width: 340px;
-  max-height: min(70vh, 560px);
+  max-height: min(calc(var(--vh) * 0.7), 560px);
   overflow-y: auto;
   padding: 8px 12px 12px;
   background: rgba(24, 24, 24, 0.88);

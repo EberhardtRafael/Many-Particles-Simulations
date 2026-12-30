@@ -315,6 +315,18 @@ export default function Simulation() {
   // The charts open at Start, Resume or Restart, or when the pointer reaches
   // the screen's right edge, and stay open until closed with their ×.
   const [chartsOpen, setChartsOpen] = useState(false);
+  // The right-edge strip that reopens closed charts works only once the
+  // pointer has moved away from that edge: the × sits over the strip on wide
+  // screens, so closing would otherwise reopen them at once.
+  const [edgeArmed, setEdgeArmed] = useState(true);
+  useEffect(() => {
+    if (edgeArmed) return;
+    const arm = (e) => {
+      if (e.clientX < window.innerWidth - 80) setEdgeArmed(true);
+    };
+    window.addEventListener("pointermove", arm, { passive: true });
+    return () => window.removeEventListener("pointermove", arm);
+  }, [edgeArmed]);
   const isPhone = useMediaQuery(PHONE_QUERY);
   const [zoom, setZoom] = useState(1);
   // Short notices about events in the run (e.g. a black hole seed forming).
@@ -1128,7 +1140,7 @@ export default function Simulation() {
 
       {/* Desktop: closed charts slide in when the pointer reaches the
           screen's right edge. */}
-      {!isSetup && !chartsOpen && !isPhone && (
+      {!isSetup && !chartsOpen && !isPhone && edgeArmed && (
         <div className="charts-edge" aria-hidden="true" onMouseEnter={() => setChartsOpen(true)} />
       )}
       {/* The charts exist only while there is a run. */}
@@ -1149,7 +1161,10 @@ export default function Simulation() {
             <button
               type="button"
               className="drawer-close"
-              onClick={() => setChartsOpen(false)}
+              onClick={() => {
+                setChartsOpen(false);
+                setEdgeArmed(false);
+              }}
               aria-label="Close charts"
             >
               ×

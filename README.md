@@ -377,10 +377,15 @@ magnetic white dwarfs.
 
 ## Measurements (atom tabs)
 
-Temperature is measured from the ensemble (⟨KE⟩ relative to the local flow,
-with 2 or 3 degrees of freedom), never per particle, and shown in eV, kelvin and
-degrees Celsius. It is a true temperature only in equilibrium, when the
-kinetic energies follow the Maxwell–Boltzmann curve. The side charts show:
+Temperature is measured from the ensemble, never per particle: ⟨KE⟩ with 2 or
+3 degrees of freedom, each particle's velocity taken relative to the flow of
+the other particles in its region (or of the whole box when its region holds
+too few, or the box's own frame when the box does). The others' mean velocity
+jitters too, so each energy is divided by (1 + m/M), M the mass of those
+others, which makes the reading exact in equilibrium; a lone particle reads its
+own energy. It is shown in eV, kelvin and degrees Celsius, as a kinetic
+temperature: a true temperature only in equilibrium, when the energies follow
+the Maxwell–Boltzmann curve and the species agree. The side charts show:
 
 - the kinetic energy distribution against Maxwell–Boltzmann (in 2D or 3D);
 - phase space (x, vₓ);
@@ -431,7 +436,11 @@ so the frame gets that height too; on a phone they sit below the frame.
 
 The charts slide in from the right when a run starts or resumes, stay until you
 close them with their ×, and come back when the pointer reaches the right edge
-of the screen. They exist only while there is a run.
+of the screen (after it has left that edge once, so closing them doesn't
+reopen them). They exist only while there is a run.
+
+On computer screens the whole page is drawn at 80% of its size, as a browser
+zoom of 80% would; phones keep the full size.
 
 On a phone held upright the frame sits on top with the charts below it, the
 controls in a bar at the bottom, and the starting conditions in a sheet you
@@ -459,7 +468,12 @@ with a Charts button.
   physics, it advances less simulated time instead of losing accuracy, and the
   UI says so.
 - **Exact all-pairs forces on the GPU** (WebGL2 fragment shader), with the same
-  sums on the CPU when WebGL2 is missing.
+  sums on the CPU when WebGL2 is missing. A pass's results (forces, stiffness,
+  the rate of change of the forces) are copied into one texture on the GPU and
+  read back once: each read makes the CPU wait for the GPU (about 1.2 ms), so
+  one read instead of three runs the atom tabs about 1.5–2× faster.
+  Per-particle time steps were measured and left out: a GPU pass costs about
+  the same for 50 particles as for 600, so they would save little.
 - **Hard-disk (in 3D, hard-sphere) contacts** with continuous collision
   detection on a uniform grid.
 - **Everything runs in a Web Worker** that renders into an OffscreenCanvas.

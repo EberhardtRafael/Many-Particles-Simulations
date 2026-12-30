@@ -1153,14 +1153,16 @@ function SpeciesCharts({ mode, charts, radiationOn, running }) {
         <figure className="chart">
           <figcaption>
             <strong>Energy distribution</strong>
-            {data && <span>kT = {formatTemperature(data.kT)}</span>}
+            {data && <span>kinetic kT = {formatTemperature(data.kT)}</span>}
           </figcaption>
           <EnergyChart data={data} color={current?.color} dims={charts.dims} />
           <p className="chart-note">
             Bars: measured. Dashed: Maxwell–Boltzmann at the measured temperature
             {charts.dims === 3
               ? " (in 3D: rising as √E, then falling off exponentially)."
-              : " (in 2D, a straight line on this log scale)."}
+              : " (in 2D, a straight line on this log scale)."}{" "}
+            The kinetic temperature is a true temperature only in equilibrium: when the bars follow
+            the dashed curve and the species agree.
           </p>
           {present.length > 1 && (
             <p className="chart-note">
