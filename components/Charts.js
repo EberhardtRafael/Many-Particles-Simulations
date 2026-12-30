@@ -296,18 +296,21 @@ function PairsChart({ pairs }) {
   return <canvas ref={ref} className="chart-canvas" />;
 }
 
-function SpectrumChart({ spectrum }) {
+// Energy per photon-energy bin. Bars below the axis (the felt light's wall
+// spectrum only): light the hot walls sent into the box.
+function SpectrumChart({ spectrum, yLabel = "energy emitted" }) {
   const ref = useCanvas(
     (ctx, w, h) => {
       const { ph, sx } = frame(ctx, w, h, {
         xLabel: "photon energy ħω (eV)",
-        yLabel: "energy emitted",
+        yLabel,
         xTicks: [0, 5, 10, 15, 20, 25, 30],
         xMax: SPECTRUM_MAX_EV,
       });
       const bins = SPECTRUM_BINS;
       const values = Array.from(spectrum.slice(0, bins));
-      const top = Math.max(...values);
+      const top = Math.max(0, ...values);
+      const bottom = Math.min(0, ...values);
       ctx.strokeStyle = GRID;
       ctx.fillStyle = AXIS;
       ctx.textAlign = "center";
@@ -323,8 +326,17 @@ function SpectrumChart({ spectrum }) {
         ctx.setLineDash([]);
         ctx.fillText(line.label, x, row);
       });
-      if (top > 0) {
-        const sy = (v) => PAD.top + ph * (1 - v / (top * 1.15));
+      if (top > 0 || bottom < 0) {
+        const span = 1.15 * (top - bottom);
+        const sy = (v) => PAD.top + ph * ((top * 1.15 - v) / span);
+        const zero = sy(0);
+        if (bottom < 0) {
+          ctx.strokeStyle = AXIS;
+          ctx.beginPath();
+          ctx.moveTo(sx(0), zero + 0.5);
+          ctx.lineTo(sx(SPECTRUM_MAX_EV), zero + 0.5);
+          ctx.stroke();
+        }
         for (let b = 0; b < bins; b++) {
           if (!values[b]) continue;
           // Each bar in the colour of its light (infrared deep red,
@@ -334,7 +346,7 @@ function SpectrumChart({ spectrum }) {
           const x0 = sx((b / bins) * SPECTRUM_MAX_EV);
           const x1 = sx(((b + 1) / bins) * SPECTRUM_MAX_EV);
           const y = sy(values[b]);
-          ctx.fillRect(x0, y, Math.max(1.5, x1 - x0 - 0.5), PAD.top + ph - y);
+          ctx.fillRect(x0, Math.min(y, zero), Math.max(1.5, x1 - x0 - 0.5), Math.abs(zero - y));
         }
       }
     },
@@ -1104,15 +1116,23 @@ function GalaxyCharts({ charts }) {
   );
 }
 
-export default function Charts({ mode, charts, radiationOn, running }) {
+export default function Charts({ mode, charts, radiationOn, lightFelt, running }) {
   if (mode === "gravity") return <GravityCharts charts={charts} />;
   if (mode === "galaxy") return <GalaxyCharts charts={charts} />;
   if (mode === "tidal") return <TidalCharts charts={charts} />;
   if (mode === "rings") return <RingCharts charts={charts} />;
-  return <SpeciesCharts mode={mode} charts={charts} radiationOn={radiationOn} running={running} />;
+  return (
+    <SpeciesCharts
+      mode={mode}
+      charts={charts}
+      radiationOn={radiationOn}
+      lightFelt={lightFelt}
+      running={running}
+    />
+  );
 }
 
-function SpeciesCharts({ mode, charts, radiationOn, running }) {
+function SpeciesCharts({ mode, charts, radiationOn, lightFelt, running }) {
   const speciesList = SPECIES[mode];
   const present = speciesList.filter((s) => charts?.species?.[s.key]);
   const [selected, setSelected] = useState(null);
@@ -1236,22 +1256,28 @@ function SpeciesCharts({ mode, charts, radiationOn, running }) {
 
         <figure className="chart">
           <figcaption>
-            <strong>Emitted spectrum</strong>
+            <strong>{lightFelt ? "Light taken by the walls" : "Emitted spectrum"}</strong>
             {radiationOn && (
               <span>
                 {spectrumTotal.toFixed(1)} eV so far
-                {charts.spectrumPending >= 0.05 &&
+                {!lightFelt &&
+                  charts.spectrumPending >= 0.05 &&
                   ` (+${charts.spectrumPending.toFixed(1)} eV being analysed)`}
               </span>
             )}
           </figcaption>
           {radiationOn ? (
             <>
-              <SpectrumChart spectrum={charts.spectrum} />
+              <SpectrumChart
+                spectrum={charts.spectrum}
+                yLabel={lightFelt ? "energy into the walls" : "energy emitted"}
+              />
               <p className="chart-note">
                 {mode === "atomic"
                   ? "Bohr atoms emit only at the differences between levels: sharp lines."
-                  : "Classical charges radiate the spectrum of their own motion (the Fourier transform of their acceleration): a continuum, peaked for an orbit and broad for a collision."}
+                  : lightFelt
+                    ? "The light that reaches the walls, split by frequency from the field measured at about 160 points just inside them (every half window of about 10 frames), less the light leaving them: the charges’ light, a source’s, and below the axis what hot walls give off. Near fields that don’t travel add nothing. Its total follows the walls’ absorption on average; the field the walls warm inside themselves isn’t counted."
+                    : "Classical charges radiate the spectrum of their own motion (the Fourier transform of their acceleration): a continuum, peaked for an orbit and broad for a collision."}
               </p>
             </>
           ) : (

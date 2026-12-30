@@ -293,14 +293,31 @@ change only after light has crossed between them.
 - **The ledger.** The field's energy on the grid is part of the total, and
   "Radiated" is the net energy the field gives the walls: negative when hot
   walls fill the box. With cold walls most of it is the walls braking charges
-  that pass near them (their image currents heat the wall), not light.
+  that pass near them (their image currents heat the wall), not light. It
+  also counts the light a source puts in.
+- **Light sources.** With the light felt, the field panel adds a light source:
+  off, a plane wave or an antenna, with its photon energy (0.1–20 eV), the
+  strength of its wave (10⁶–10¹¹ V/m) and its direction (for an antenna, the
+  axis it oscillates along). The plane wave starts at one wall from a one-way
+  sheet (total-field/scattered-field), so it travels into the box only. The
+  antenna is an oscillating dipole at the centre, driven through its moment so
+  it never leaves a stray charge. A source ramps up and down smoothly, and the
+  work it does on the field is booked exactly as outside work.
+- **Light taken by the walls.** The spectrum chart then measures the light
+  that reaches the walls: about 160 points just inside them record E and B,
+  and half-overlapping windows of about 10 frames give the net energy flowing
+  into the walls at each frequency. Bars below the axis are light the hot
+  walls give back, so the ultraviolet catastrophe shows there too.
 
 The limits of the felt light: only c ÷ 10 and c ÷ 30 (at the real c a frame
 would need thousands of grid steps); magnetism between charges closer than
 about a cell is lost; the shortest waves travel a little slower than c;
 visible light here is as long as the box, so each colour band holds only a few
-waves and the glow shows patches; the Emitted spectrum chart isn't fed in this
-mode; without the GPU's float textures the grid runs on the CPU, very slowly.
+waves and the glow shows patches; the spectrum comes from about 160 points
+near the walls, so it adds up to the walls' absorption only on average and is
+noisy with hot walls; even "black" walls reflect about 40% of visible light's
+field (its waves are much longer than the 6-cell resistive layer), so a plane
+wave forms standing waves; without the GPU's float textures the grid runs on the CPU, very slowly.
 
 It runs in 3D (a cube) or 2D (a flat box), and takes the same external fields,
 walls and the charges' own magnetism as the Bohr tab (see
@@ -489,13 +506,15 @@ reopen them). They exist only while there is a run.
 On computer screens the whole page is drawn at 80% of its size, as a browser
 zoom of 80% would; phones keep the full size.
 
-On a phone held upright the starting conditions sit in a row above the frame
-(it scrolls sideways), with zoom, ⌖ and the playback button inside the frame's
-corner. The field panel, the legend and the stats follow below the frame, then
-the charts. Pause, Step, Restart and New are in a bar at the bottom, and
-"About this model" is a sheet you drag up by its handle. Panels open as sheets
-just above the bottom bar. In fullscreen the charts become a drawer from the
-side, with a Charts button.
+On a phone held upright, zoom, ⌖ and the playback button sit inside the
+frame's corner. The field panel (which stays open until you fold it), a
+compact legend and the stats follow below the frame, then the starting
+conditions in a row that scrolls sideways, each opening its panel right under
+the row, then the charts. Pause, Step, Restart and New are in a bar at the
+bottom, and "About this model" is a sheet you drag up by its handle.
+Fullscreen fills the whole screen, with the world fitted to its width and
+centred, so the view can be dragged anywhere on it; the charts become a
+drawer from the side, with a Charts button.
 
 ## Numerics and performance
 
@@ -596,6 +615,8 @@ visitors, without cookies.
   reference and the fallback
 - `lib/maxwellGpu.js`: the same grid on the GPU, and its colour filters
 - `lib/gridLight.js`: draws the grid's light from the five colour bands
+- `lib/fft.js`: the fast Fourier transform shared by the emitted spectrum and
+  the walls' spectrometer
 - `lib/diagnostics.js`: temperatures, histograms, phase space, bound pairs
 - `lib/physics.js`: units, constants, Bohr levels, emission rates, field units,
   ionization thresholds and the magnetism levels

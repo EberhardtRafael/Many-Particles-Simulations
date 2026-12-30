@@ -136,12 +136,17 @@ const DEFAULT_FIELDS = {
 // frame), apart from the initial conditions in Setup: the external fields,
 // the charges' own magnetism, radiation and (Classical particles) whether
 // the light waves are drawn.
+// A light source on the felt light's grid (off until chosen): a plane wave
+// or an antenna, its photon energy (eV), the wave's field (V/m) and its
+// direction (the plane wave's travel, the antenna's axis).
+const DEFAULT_SOURCE = { kind: "off", axis: "x", energy: 2, strength: 1e8 };
 const LIVE_DEFAULTS = {
   fields: DEFAULT_FIELDS,
   magnetism: "off",
   radiation: "c30",
   light: "drawn",
   absorption: 1,
+  source: DEFAULT_SOURCE,
 };
 
 const CLASSICAL_DEFAULTS = {
@@ -296,7 +301,8 @@ export default function Simulation() {
   const hasLive = mode === "classical" || mode === "atomic";
   const live = { ...LIVE_DEFAULTS, ...liveStored[mode] };
   // A flat box keeps every force in its plane (E in it, B across it).
-  const liveFor = (space, l) => (space === "2d" ? { ...l, fields: flatFields(l.fields) } : l);
+  const liveFor = (space, l) =>
+    space === "2d" ? { ...l, fields: flatFields(l.fields), source: flatSource(l.source) } : l;
   // What the worker builds a run from: the initial conditions plus, in the
   // atom tabs, the live controls as they are now.
   const runSettings = hasLive ? { ...settings, ...liveFor(settings.space, live) } : settings;
@@ -491,16 +497,23 @@ export default function Simulation() {
     // to zoom around their midpoint (and pan with it); the mouse wheel zooms
     // around the cursor; double-click recentres. Positions are sent in world
     // pixels at zoom 1; the view itself lives in the worker.
-    // The world size shown at zoom 1 follows the frame's shape: 600 world
-    // px tall, as wide as the frame's aspect ratio (800 for the normal 4:3
-    // frame, wider when maximized). The canvas is drawn at ≥2x its CSS size.
+    // The world size shown at zoom 1 follows the frame's shape (800 × 600
+    // for the normal 4:3 frame; see below for other shapes). The canvas is
+    // drawn at ≥2x its CSS size.
     const viewSize = { w: WORLD_WIDTH, h: WORLD_HEIGHT };
     const resizeObserver = new ResizeObserver(() => {
       const r = canvas.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const ratio = Math.max(2, Math.min(window.devicePixelRatio || 1, 3));
-      viewSize.h = WORLD_HEIGHT;
-      viewSize.w = (WORLD_HEIGHT * r.width) / r.height;
+      // Fit the whole 800 × 600 world: 600 tall on wide frames, 800 wide on
+      // frames taller than 4:3 (a phone held upright in fullscreen).
+      if (r.width / r.height >= WORLD_WIDTH / WORLD_HEIGHT) {
+        viewSize.h = WORLD_HEIGHT;
+        viewSize.w = (WORLD_HEIGHT * r.width) / r.height;
+      } else {
+        viewSize.w = WORLD_WIDTH;
+        viewSize.h = (WORLD_WIDTH * r.height) / r.width;
+      }
       worker.postMessage({
         type: "resize",
         pixelWidth: Math.min(4096, Math.round(r.width * ratio)),
@@ -650,6 +663,7 @@ export default function Simulation() {
       light: applied.light,
       wallTemperature: applied.wallTemperature,
       absorption: applied.absorption,
+      source: applied.source,
     });
     setRunInfo((r) => (r ? { ...r, settings: { ...r.settings, ...applied } } : r));
   };
@@ -870,7 +884,7 @@ export default function Simulation() {
             onAbout={() => setAboutOpen((o) => !o)}
           />
           {/* The frame and what floats over it: placed from the frame's own
-              edges (on a phone the starting conditions sit above it). */}
+              edges (on a phone the starting conditions sit below it). */}
           <div className="frame">
             {/* The canvas is inserted here imperatively (see the effect above). */}
             <div ref={stageRef} className="canvas-slot" />
@@ -894,6 +908,7 @@ export default function Simulation() {
                 light={stats.light}
                 lightOnGpu={stats.lightOnGpu}
                 running={!isSetup}
+                inline={isPhone && !maximized}
                 onChange={updateLive}
               />
             )}
@@ -1186,7 +1201,13 @@ export default function Simulation() {
               ×
             </button>
           )}
-          <Charts mode={mode} charts={stats.charts} radiationOn={radiationOn} running={!isSetup} />
+          <Charts
+            mode={mode}
+            charts={stats.charts}
+            radiationOn={radiationOn}
+            lightFelt={stats.light === "felt"}
+            running={!isSetup}
+          />
         </aside>
       )}
 
@@ -1547,6 +1568,14 @@ function StartBar({
   }, [shown]);
   const groups = (SETUP_GROUPS[mode] || []).filter((g) => !g.show || g.show(settings));
   const current = shown && groups.find((g) => g.key === shown.key);
+  // On a phone the panel opens below the buttons: bring it into view.
+  const panelRef = useRef(null);
+  const shownKey = shown?.key;
+  useEffect(() => {
+    if (shownKey && window.matchMedia(PHONE_QUERY).matches) {
+      panelRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [shownKey]);
   return (
     <div
       ref={barRef}
@@ -1602,6 +1631,7 @@ function StartBar({
       </button>
       {current && (
         <div
+          ref={panelRef}
           className="start-panel"
           role="dialog"
           aria-label={current.label}
@@ -2719,6 +2749,98 @@ function fieldNote(kind, f, mode, massRatio) {
 // The live controls of the atom tabs, on the frame: the external fields and
 // the charges' own magnetism. They work before Start and while the
 // simulation runs; nothing restarts.
+// The felt light's source: kind, photon energy, strength and direction.
+function SourceControls({ source, flat, explain, onChange }) {
+  const set = (key, value) => onChange({ ...source, [key]: value });
+  // an antenna has an axis, not a direction
+  const antenna = source.kind === "antenna";
+  const axes = antenna
+    ? flat
+      ? ["x", "y"]
+      : ["x", "y", "z"]
+    : flat
+      ? FIELD_KINDS.electric.flatAxes
+      : Object.keys(FIELD_AXES);
+  const chosen = antenna ? source.axis.replace("-", "") : source.axis;
+  const on = source.kind !== "off";
+  return (
+    <div className="dock-field own">
+      <span className="dock-label" id="dock-source">
+        Light source
+      </span>
+      <div className="dock-row dock-axes" role="radiogroup" aria-labelledby="dock-source">
+        {SOURCE_KINDS.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={source.kind === key}
+            className={source.kind === key ? "active wide" : "wide"}
+            onClick={() => set("kind", key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {on && (
+        <>
+          <div className="dock-row">
+            <LogRange
+              label="Photon energy of the source"
+              min={0.1}
+              max={20}
+              value={source.energy}
+              onChange={(v) => set("energy", v)}
+            />
+            <span className="dock-value">{formatPhoton(source.energy)}</span>
+          </div>
+          <div className="dock-row">
+            <LogRange
+              label="Field strength of the source's wave"
+              min={1e6}
+              max={1e11}
+              value={source.strength}
+              onChange={(v) => set("strength", v)}
+            />
+            <span className="dock-value">{formatPower(source.strength, "V/m")}</span>
+          </div>
+          <div
+            className="dock-row dock-axes"
+            role="radiogroup"
+            aria-label={source.kind === "plane" ? "Direction the wave travels" : "Antenna axis"}
+          >
+            {axes.map((a) => (
+              <button
+                key={a}
+                type="button"
+                role="radio"
+                aria-checked={chosen === a}
+                aria-label={FIELD_AXES[a].label}
+                className={chosen === a ? "active" : ""}
+                onClick={() => set("axis", a)}
+                title={
+                  source.kind === "plane"
+                    ? `Travels ${FIELD_AXES[a].label}`
+                    : `Antenna along ${FIELD_AXES[a].label.split(":")[0]}`
+                }
+              >
+                {FIELD_AXES[a].glyph}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {on && explain && (
+        <small className="dock-note">
+          {source.kind === "plane"
+            ? "A plane wave enters through the wall behind it and crosses the box; the field strength is its E as it enters. The walls absorb it, or reflect it if you make them shiny."
+            : "An oscillating dipole at the box's centre (a tiny antenna): close by its field is strong and falls as 1/r³; farther out it sends light, strongest across its axis. The field strength is that light's E halfway to the walls."}
+        </small>
+      )}
+    </div>
+  );
+}
+
 function FieldDock({
   mode,
   live,
@@ -2730,12 +2852,15 @@ function FieldDock({
   light,
   lightOnGpu,
   running,
+  inline,
   onChange,
 }) {
   const [open, setOpen] = useState(true);
   const [explain, setExplain] = useState(false);
   const dockRef = useRef(null);
-  useDismiss(open, dockRef, () => setOpen(false));
+  // Floating over the frame it folds up on a tap outside it. In the page
+  // (a phone, not fullscreen) it stays: folding would move what was tapped.
+  useDismiss(open && !inline, dockRef, () => setOpen(false));
   const flat = space !== "3d";
   const frameFs = (AU_TIME_S / atomicTime(1 / massRatio)) * 1e15;
   const { fields } = live;
@@ -2957,6 +3082,14 @@ function FieldDock({
               </small>
             )}
           </div>
+          {mode === "classical" && lightMode === "felt" && (
+            <SourceControls
+              source={{ ...DEFAULT_SOURCE, ...live.source }}
+              flat={flat}
+              explain={explain}
+              onChange={(source) => onChange({ source })}
+            />
+          )}
           <div className="dock-field own">
             <span className="dock-label">Walls</span>
             <div className="dock-row">
@@ -3011,6 +3144,18 @@ function FieldDock({
 
 // The light of Classical particles: not drawn, drawn, or acting on the
 // charges (Maxwell's equations on a grid).
+const SOURCE_KINDS = [
+  ["off", "Off"],
+  ["plane", "Plane wave"],
+  ["antenna", "Antenna"],
+];
+// The flat world has no z: a source along z points along x there.
+const flatSource = (src) =>
+  src && (src.axis === "z" || src.axis === "-z") ? { ...src, axis: "x" } : src;
+const formatPhoton = (ev) =>
+  `${ev < 1 ? ev.toFixed(2) : ev.toPrecision(3)} eV · ${formatWavelength(1239.84 / ev)}`;
+const formatWavelength = (nm) =>
+  nm >= 1000 ? `${(nm / 1000).toPrecision(3)} µm` : `${Math.round(nm)} nm`;
 const LIGHT_MODES = [
   ["off", "Not drawn"],
   ["drawn", "Drawn"],
@@ -3123,8 +3268,8 @@ function Limits({ mode, charts, settings, light, running }) {
                 resistive layer that absorbs light (or reflects it, as its absorption is lowered).
                 Charges passing near a wall drive currents in it and are braked (their image
                 currents heat it): with cold walls most of “Radiated” is this, not light. “Radiated”
-                counts all the energy the field gives the walls, net: negative when hot walls fill
-                the box.
+                counts all the energy the field gives the walls, net (a source’s light included):
+                negative when hot walls fill the box.
               </li>
               <li>
                 <strong>The ultraviolet catastrophe.</strong> The walls’ atoms jiggle at the wall
@@ -3138,7 +3283,24 @@ function Limits({ mode, charts, settings, light, running }) {
                 <strong>Colours from five bands.</strong> The light is split into five bands, 450 to
                 650 nm, and coloured from them as the eye would see it. Visible light here is as
                 long as the box, so a band holds only a few of its waves and the glow shows patches.
-                The Emitted spectrum chart isn’t fed in this mode.
+              </li>
+              <li>
+                <strong>A spectrum from about 160 points.</strong> The chart of the light the walls
+                take samples the field at about 160 points just inside them, each standing for its
+                share of the walls, in windows of about 10 frames (so it resolves about 0.13 eV at c
+                ÷ 30). Its total follows the walls’ absorption on average, not exactly: with hot
+                walls it is noisy, and the light they warm inside themselves never reaches the
+                points.
+              </li>
+              <li>
+                <strong>Light sources.</strong> The plane wave is made by a one-way sheet at the
+                box’s edge (the standard way to send a wave into such a grid); the side walls cut
+                its edges, so it spreads a little at its borders. Even “black” walls reflect waves
+                much longer than their resistive layer is thick: visible light, about 40 cells long,
+                comes back with about 40% of its field. The antenna is a dipole on one grid edge, so
+                its near field closer than a few cells is the grid’s, not a point dipole’s. Photon
+                energies whose waves are only a few cells long travel slower than c on the grid. The
+                energy a source gives the light comes from outside and is booked as such.
               </li>
             </>
           )}
