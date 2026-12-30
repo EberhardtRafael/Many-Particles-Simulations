@@ -860,41 +860,48 @@ fieldset:disabled {
   position: relative;
 }
 
-/* Legend, stats and events float over the frame's bottom edge, see-through,
-   and let drags through to the canvas (only the stats' tooltips catch the
-   pointer). */
-.frame-info {
-  position: absolute;
-  left: 1px;
-  right: 1px;
-  bottom: 1px;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 14px 10px 5px;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0));
-  pointer-events: none;
-  text-shadow: 0 1px 2px #000;
+.frame {
+  position: relative;
 }
 
-.frame-info .legend,
-.frame-info .events {
-  font-size: 0.78rem;
-}
+/* Off phones: legend, stats and events float over the frame's bottom edge,
+   see-through, and let drags through to the canvas (only the stats' tooltips
+   catch the pointer). On phones they flow below the frame (see the phone
+   rules above), so these rules must not reach them. */
+@media not ((max-width: 700px) and (orientation: portrait)) {
+  .frame-info {
+    position: absolute;
+    left: 1px;
+    right: 1px;
+    bottom: 1px;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 14px 10px 5px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0));
+    pointer-events: none;
+    text-shadow: 0 1px 2px #000;
+  }
 
-.frame-info .stats {
-  font-size: 0.8rem;
-}
+  .frame-info .legend,
+  .frame-info .events {
+    font-size: 0.78rem;
+  }
 
-.frame-info [title] {
-  pointer-events: auto;
-}
+  .frame-info .stats {
+    font-size: 0.8rem;
+  }
 
-/* The intro card sits above the strip. */
-.canvas-holder .intro-card {
-  bottom: 64px;
+  .frame-info [title] {
+    pointer-events: auto;
+  }
+
+  /* The intro card sits above the strip. */
+  .canvas-holder .intro-card {
+    bottom: 64px;
+  }
 }
 
 .sim-canvas {
@@ -1595,6 +1602,15 @@ fieldset:disabled {
   border-color: var(--overlay-border);
   backdrop-filter: none;
   text-shadow: 0 1px 2px #000;
+}
+
+@media (max-width: 700px) and (orientation: portrait) {
+  /* On a phone the playback panel opens over the page's text, not over the
+     frame: see-through there would mix the two. */
+  .app:not(.maximized) .playback-panel {
+    background: #141414;
+    border-color: #444;
+  }
 }
 
 :is(.field-dock, .playback-panel, .intro-card)

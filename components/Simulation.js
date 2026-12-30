@@ -136,7 +136,13 @@ const DEFAULT_FIELDS = {
 // frame), apart from the initial conditions in Setup: the external fields,
 // the charges' own magnetism, radiation and (Classical particles) whether
 // the light waves are drawn.
-const LIVE_DEFAULTS = { fields: DEFAULT_FIELDS, magnetism: "off", radiation: "c30", light: true };
+const LIVE_DEFAULTS = {
+  fields: DEFAULT_FIELDS,
+  magnetism: "off",
+  radiation: "c30",
+  light: "drawn",
+  absorption: 1,
+};
 
 const CLASSICAL_DEFAULTS = {
   numberOfParticles: 600,
@@ -643,6 +649,7 @@ export default function Simulation() {
       radiation: applied.radiation,
       light: applied.light,
       wallTemperature: applied.wallTemperature,
+      absorption: applied.absorption,
     });
     setRunInfo((r) => (r ? { ...r, settings: { ...r.settings, ...applied } } : r));
   };
@@ -862,215 +869,223 @@ export default function Simulation() {
             aboutOpen={aboutOpen}
             onAbout={() => setAboutOpen((o) => !o)}
           />
-          {/* The canvas is inserted here imperatively (see the effect above). */}
-          <div ref={stageRef} className="canvas-slot" />
-          {playbackOpen && !isSetup && (
-            <PlaybackPanel
-              mode={mode}
-              playback={playback}
-              onChange={updatePlayback}
-              onClose={() => setPlaybackOpen(false)}
-            />
-          )}
-          {hasLive && backend && (
-            <FieldDock
-              mode={mode}
-              live={liveFor(activeSettings.space, live)}
-              space={activeSettings.space}
-              massRatio={mode === "atomic" ? activeSettings.massRatio : REAL_MASS_RATIO}
-              startTemperature={activeSettings.temperature}
-              share={stats.magneticShare}
-              fastest={stats.fastestOverC}
-              light={stats.light}
-              running={!isSetup}
-              onChange={updateLive}
-            />
-          )}
-          {notice && !isSetup && (
-            <div className="notice" role="status">
-              {notice}
-            </div>
-          )}
-          {isSetup && backend && (
-            <div className="intro-card">
-              <strong>{MODES[mode].intro.title}</strong>
-              <p>{MODES[mode].intro.text}</p>
-              <p className="intro-tip">{MODES[mode].intro.tip}</p>
-            </div>
-          )}
-          {!isSetup && (
-            <div className="view-controls" role="group" aria-label="View">
-              {mode === "rings" && (
-                <button
-                  type="button"
-                  onClick={() => send({ type: "nudge" })}
-                  title="Slow the biggest body by 8%: its orbit turns eccentric and dips closer to the planet at every pass"
-                >
-                  Nudge inward
-                </button>
-              )}
-              {mode === "tidal" && (
-                <button
-                  type="button"
-                  className={playback.originColors ? "active" : ""}
-                  aria-pressed={!!playback.originColors}
-                  onClick={() => updatePlayback("originColors", !playback.originColors)}
-                  title="Colour every star by the galaxy it started in (blue: first, orange: second), to see who ends up where"
-                >
-                  Origin colours
-                </button>
-              )}
-              {mode === "galaxy" && (
-                <>
+          {/* The frame and what floats over it: placed from the frame's own
+              edges (on a phone the starting conditions sit above it). */}
+          <div className="frame">
+            {/* The canvas is inserted here imperatively (see the effect above). */}
+            <div ref={stageRef} className="canvas-slot" />
+            {playbackOpen && !isSetup && (
+              <PlaybackPanel
+                mode={mode}
+                playback={playback}
+                onChange={updatePlayback}
+                onClose={() => setPlaybackOpen(false)}
+              />
+            )}
+            {hasLive && backend && (
+              <FieldDock
+                mode={mode}
+                live={liveFor(activeSettings.space, live)}
+                space={activeSettings.space}
+                massRatio={mode === "atomic" ? activeSettings.massRatio : REAL_MASS_RATIO}
+                startTemperature={activeSettings.temperature}
+                share={stats.magneticShare}
+                fastest={stats.fastestOverC}
+                light={stats.light}
+                lightOnGpu={stats.lightOnGpu}
+                running={!isSetup}
+                onChange={updateLive}
+              />
+            )}
+            {notice && !isSetup && (
+              <div className="notice" role="status">
+                {notice}
+              </div>
+            )}
+            {isSetup && backend && (
+              <div className="intro-card">
+                <strong>{MODES[mode].intro.title}</strong>
+                <p>{MODES[mode].intro.text}</p>
+                <p className="intro-tip">{MODES[mode].intro.tip}</p>
+              </div>
+            )}
+            {!isSetup && (
+              <div className="view-controls" role="group" aria-label="View">
+                {mode === "rings" && (
                   <button
                     type="button"
-                    className={playback.velocityMap ? "active" : ""}
-                    aria-pressed={!!playback.velocityMap}
-                    onClick={() => updatePlayback("velocityMap", !playback.velocityMap)}
-                    title="Colour the galaxy by its speed along your line of sight: blue coming towards you, red moving away (a velocity map, as astronomers measure rotation)"
+                    onClick={() => send({ type: "nudge" })}
+                    title="Slow the biggest body by 8%: its orbit turns eccentric and dips closer to the planet at every pass"
                   >
-                    Rotation map
+                    Nudge inward
                   </button>
-                  {runInfo?.settings?.darkMatter && (
+                )}
+                {mode === "tidal" && (
+                  <button
+                    type="button"
+                    className={playback.originColors ? "active" : ""}
+                    aria-pressed={!!playback.originColors}
+                    onClick={() => updatePlayback("originColors", !playback.originColors)}
+                    title="Colour every star by the galaxy it started in (blue: first, orange: second), to see who ends up where"
+                  >
+                    Origin colours
+                  </button>
+                )}
+                {mode === "galaxy" && (
+                  <>
                     <button
                       type="button"
-                      className={stats.darkMatter ? "active" : ""}
-                      aria-pressed={!!stats.darkMatter}
-                      onClick={() => send({ type: "halo", enabled: !stats.darkMatter })}
-                      title="Switch the dark matter halo off (or back on) while the galaxy runs"
+                      className={playback.velocityMap ? "active" : ""}
+                      aria-pressed={!!playback.velocityMap}
+                      onClick={() => updatePlayback("velocityMap", !playback.velocityMap)}
+                      title="Colour the galaxy by its speed along your line of sight: blue coming towards you, red moving away (a velocity map, as astronomers measure rotation)"
                     >
-                      Dark matter {stats.darkMatter ? "on" : "off"}
+                      Rotation map
                     </button>
-                  )}
-                </>
-              )}
-              <button
-                type="button"
-                className={playbackOpen ? "active" : ""}
-                aria-expanded={playbackOpen}
-                aria-controls="playback-panel"
-                onClick={() => setPlaybackOpen((o) => !o)}
-                title="Playback: speed, frame rate and accuracy, at any time"
-                aria-label={`Playback, ${playback.speed}×`}
-              >
-                ▷︎ {playback.speed}×
-              </button>
-              <button
-                type="button"
-                aria-label="Zoom out"
-                onClick={() => send({ type: "zoom", factor: 1 / 1.5, center: true })}
-              >
-                −
-              </button>
-              <button
-                type="button"
-                className="zoom-level"
-                title="Zoom level: click to go back to 1× (also: mouse wheel, or pinch on touchscreens)"
-                onClick={() => send({ type: "resetZoom" })}
-              >
-                {zoom < 10 ? zoom.toFixed(1) : Math.round(zoom)}×
-              </button>
-              <button
-                type="button"
-                aria-label="Zoom in"
-                onClick={() => send({ type: "zoom", factor: 1.5, center: true })}
-              >
-                +
-              </button>
-              <button
-                type="button"
-                onClick={() => send({ type: "center" })}
-                title={
-                  mode === "gravity"
-                    ? "Centre the view on the cluster's centre of mass (or double-click the frame). Drag the frame to look around."
-                    : "Centre the view on the box (or double-click the frame). Drag the frame to look around."
-                }
-              >
-                ⌖︎<span className="label"> Center</span>
-              </button>
-              <button
-                type="button"
-                onClick={toggleMaximized}
-                aria-pressed={maximized}
-                title={
-                  maximized
-                    ? "Back to the normal layout (Esc)"
-                    : "Fill the screen with the simulation"
-                }
-              >
-                {maximized ? "⤡︎" : "⤢︎"}
-              </button>
-              {maximized && isPhone && (
+                    {runInfo?.settings?.darkMatter && (
+                      <button
+                        type="button"
+                        className={stats.darkMatter ? "active" : ""}
+                        aria-pressed={!!stats.darkMatter}
+                        onClick={() => send({ type: "halo", enabled: !stats.darkMatter })}
+                        title="Switch the dark matter halo off (or back on) while the galaxy runs"
+                      >
+                        Dark matter {stats.darkMatter ? "on" : "off"}
+                      </button>
+                    )}
+                  </>
+                )}
                 <button
                   type="button"
-                  className={chartsOpen ? "active" : ""}
-                  onClick={() => setChartsOpen((o) => !o)}
-                  title="Show or hide the charts"
+                  className={playbackOpen ? "active" : ""}
+                  aria-expanded={playbackOpen}
+                  aria-controls="playback-panel"
+                  onClick={() => setPlaybackOpen((o) => !o)}
+                  title="Playback: speed, frame rate and accuracy, at any time"
+                  aria-label={`Playback, ${playback.speed}×`}
                 >
-                  <Icon name="charts" size={16} />
+                  ▷︎ {playback.speed}×
                 </button>
+                <button
+                  type="button"
+                  aria-label="Zoom out"
+                  onClick={() => send({ type: "zoom", factor: 1 / 1.5, center: true })}
+                >
+                  −
+                </button>
+                <button
+                  type="button"
+                  className="zoom-level"
+                  title="Zoom level: click to go back to 1× (also: mouse wheel, or pinch on touchscreens)"
+                  onClick={() => send({ type: "resetZoom" })}
+                >
+                  {zoom < 10 ? zoom.toFixed(1) : Math.round(zoom)}×
+                </button>
+                <button
+                  type="button"
+                  aria-label="Zoom in"
+                  onClick={() => send({ type: "zoom", factor: 1.5, center: true })}
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => send({ type: "center" })}
+                  title={
+                    mode === "gravity"
+                      ? "Centre the view on the cluster's centre of mass (or double-click the frame). Drag the frame to look around."
+                      : "Centre the view on the box (or double-click the frame). Drag the frame to look around."
+                  }
+                >
+                  ⌖︎<span className="label"> Center</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleMaximized}
+                  aria-pressed={maximized}
+                  title={
+                    maximized
+                      ? "Back to the normal layout (Esc)"
+                      : "Fill the screen with the simulation"
+                  }
+                >
+                  {maximized ? "⤡︎" : "⤢︎"}
+                </button>
+                {maximized && isPhone && (
+                  <button
+                    type="button"
+                    className={chartsOpen ? "active" : ""}
+                    onClick={() => setChartsOpen((o) => !o)}
+                    title="Show or hide the charts"
+                  >
+                    <Icon name="charts" size={16} />
+                  </button>
+                )}
+              </div>
+            )}
+            {/* Legend, stats and events: a see-through strip along the frame's
+              bottom edge (below the frame on a phone). */}
+            <div className="frame-info">
+              <Legend
+                mode={mode}
+                velocityMap={!!playback.velocityMap}
+                originColors={!!playback.originColors}
+                zoom={zoom}
+                nmax={
+                  runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)
+                }
+                settings={activeSettings}
+              />
+              {statusLine}
+              {!isSetup && mode === "galaxy" && stats.charts?.curve && (
+                <p className="hint events">
+                  {stats.charts.particles.toLocaleString()} particles (stars and gas), each ≈{" "}
+                  {formatSolarMasses((activeSettings.discMass * 1e10) / stats.charts.particles)} ·
+                  dark matter {stats.darkMatter ? "on" : "off"}
+                  {stats.charts.outside > 0 &&
+                    ` · ${stats.charts.outside.toLocaleString()} beyond the view`}
+                </p>
+              )}
+              {!isSetup && mode === "rings" && stats.charts?.shares && (
+                <p className="hint events">
+                  Biggest body {(100 * stats.charts.shares.biggest).toFixed(0)}% · other moonlets{" "}
+                  {(100 * stats.charts.shares.moonlets).toFixed(0)}% ({stats.charts.moonlets}) ·
+                  ring {(100 * stats.charts.shares.ring).toFixed(0)}%
+                  {stats.charts.shares.escaped > 0.005 &&
+                    ` · escaping ${(100 * stats.charts.shares.escaped).toFixed(0)}%`}{" "}
+                  · fell on the planet {(100 * stats.charts.shares.planet).toFixed(0)}% of the
+                  grains
+                </p>
+              )}
+              {!isSetup && mode === "tidal" && stats.charts?.stars > 0 && (
+                <p className="hint events">
+                  {stats.charts.stars.toLocaleString()} tracer stars · in tails and bridges{" "}
+                  {(100 * stats.charts.tails).toFixed(0)}%
+                  {stats.charts.captured > 0 &&
+                    ` · captured by the other galaxy ${(100 * stats.charts.captured).toFixed(0)}%`}
+                </p>
+              )}
+              {!isSetup && mode === "gravity" && stats.charts && (
+                <p className="hint events">
+                  Stars {stats.charts.stars.toLocaleString()}
+                  {stats.charts.outside > 0 &&
+                    ` (${stats.charts.outside.toLocaleString()} beyond the view)`}{" "}
+                  · mergers {stats.events.merger.toLocaleString()} · collision heat{" "}
+                  {(stats.heatFraction * 100).toFixed(1)}% of the initial energy
+                </p>
+              )}
+              {!isSetup && mode === "atomic" && stats.events && (
+                <p className="hint events">
+                  Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
+                  {stats.events.deexcitation.toLocaleString()} · ionizations{" "}
+                  {stats.events.ionization.toLocaleString()}
+                  {stats.events.fieldIonization > 0 &&
+                    ` (${stats.events.fieldIonization.toLocaleString()} by the field)`}{" "}
+                  · recombinations {stats.events.recombination.toLocaleString()}
+                  {radiationOn && ` · photons ${stats.events.emission.toLocaleString()}`}
+                </p>
               )}
             </div>
-          )}
-          {/* Legend, stats and events: a see-through strip along the frame's
-              bottom edge (below the frame on a phone). */}
-          <div className="frame-info">
-            <Legend
-              mode={mode}
-              velocityMap={!!playback.velocityMap}
-              originColors={!!playback.originColors}
-              zoom={zoom}
-              nmax={runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)}
-              settings={activeSettings}
-            />
-            {statusLine}
-            {!isSetup && mode === "galaxy" && stats.charts?.curve && (
-              <p className="hint events">
-                {stats.charts.particles.toLocaleString()} particles (stars and gas), each ≈{" "}
-                {formatSolarMasses((activeSettings.discMass * 1e10) / stats.charts.particles)} ·
-                dark matter {stats.darkMatter ? "on" : "off"}
-                {stats.charts.outside > 0 &&
-                  ` · ${stats.charts.outside.toLocaleString()} beyond the view`}
-              </p>
-            )}
-            {!isSetup && mode === "rings" && stats.charts?.shares && (
-              <p className="hint events">
-                Biggest body {(100 * stats.charts.shares.biggest).toFixed(0)}% · other moonlets{" "}
-                {(100 * stats.charts.shares.moonlets).toFixed(0)}% ({stats.charts.moonlets}) · ring{" "}
-                {(100 * stats.charts.shares.ring).toFixed(0)}%
-                {stats.charts.shares.escaped > 0.005 &&
-                  ` · escaping ${(100 * stats.charts.shares.escaped).toFixed(0)}%`}{" "}
-                · fell on the planet {(100 * stats.charts.shares.planet).toFixed(0)}% of the grains
-              </p>
-            )}
-            {!isSetup && mode === "tidal" && stats.charts?.stars > 0 && (
-              <p className="hint events">
-                {stats.charts.stars.toLocaleString()} tracer stars · in tails and bridges{" "}
-                {(100 * stats.charts.tails).toFixed(0)}%
-                {stats.charts.captured > 0 &&
-                  ` · captured by the other galaxy ${(100 * stats.charts.captured).toFixed(0)}%`}
-              </p>
-            )}
-            {!isSetup && mode === "gravity" && stats.charts && (
-              <p className="hint events">
-                Stars {stats.charts.stars.toLocaleString()}
-                {stats.charts.outside > 0 &&
-                  ` (${stats.charts.outside.toLocaleString()} beyond the view)`}{" "}
-                · mergers {stats.events.merger.toLocaleString()} · collision heat{" "}
-                {(stats.heatFraction * 100).toFixed(1)}% of the initial energy
-              </p>
-            )}
-            {!isSetup && mode === "atomic" && stats.events && (
-              <p className="hint events">
-                Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
-                {stats.events.deexcitation.toLocaleString()} · ionizations{" "}
-                {stats.events.ionization.toLocaleString()}
-                {stats.events.fieldIonization > 0 &&
-                  ` (${stats.events.fieldIonization.toLocaleString()} by the field)`}{" "}
-                · recombinations {stats.events.recombination.toLocaleString()}
-                {radiationOn && ` · photons ${stats.events.emission.toLocaleString()}`}
-              </p>
-            )}
           </div>
         </div>
 
@@ -1130,6 +1145,7 @@ export default function Simulation() {
               mode={mode}
               charts={stats.charts}
               settings={activeSettings}
+              light={hasLive ? liveFor(activeSettings.space, live).light : "off"}
               running={!isSetup}
             />
           </Section>
@@ -1186,16 +1202,6 @@ export default function Simulation() {
             ⓘ
           </span>
           About
-        </button>
-        <button
-          type="button"
-          className={playbackOpen ? "bar-btn active" : "bar-btn"}
-          aria-expanded={playbackOpen}
-          aria-controls="playback-panel"
-          onClick={() => setPlaybackOpen((o) => !o)}
-        >
-          <span aria-hidden="true">⏱︎</span>
-          {playback.speed}×
         </button>
         {isSetup ? (
           <button className="bar-btn primary wide" onClick={start} disabled={!canStart}>
@@ -2722,6 +2728,7 @@ function FieldDock({
   share,
   fastest,
   light,
+  lightOnGpu,
   running,
   onChange,
 }) {
@@ -2733,6 +2740,8 @@ function FieldDock({
   const frameFs = (AU_TIME_S / atomicTime(1 / massRatio)) * 1e15;
   const { fields } = live;
   const wallTemperature = live.wallTemperature ?? startTemperature ?? 0;
+  const lightMode =
+    live.light === false || live.light === "off" ? "off" : live.light === "felt" ? "felt" : "drawn";
   const summary = Object.entries(FIELD_KINDS)
     .filter(([kind]) => fields[kind].on)
     .map(([kind, spec]) => `${spec.symbol} ${FIELD_AXES[fields[kind].axis].glyph}`);
@@ -2886,30 +2895,65 @@ function FieldDock({
               ))}
             </div>
             {mode === "classical" && live.radiation !== "off" && (
-              <label className="dock-check">
-                <input
-                  type="checkbox"
-                  checked={live.light}
-                  onChange={(e) => onChange({ light: e.target.checked })}
-                />
-                Draw the light waves
-              </label>
+              <>
+                <span className="dock-label" id="dock-light">
+                  Light
+                </span>
+                <div className="dock-row dock-axes" role="radiogroup" aria-labelledby="dock-light">
+                  {LIGHT_MODES.map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      role="radio"
+                      aria-checked={lightMode === key}
+                      className={lightMode === key ? "active wide" : "wide"}
+                      onClick={() => onChange({ light: key })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </>
             )}
-            {mode === "classical" && live.radiation !== "off" && live.light && light === "many" && (
+            {mode === "classical" &&
+              live.radiation !== "off" &&
+              lightMode !== "off" &&
+              light === "many" && (
+                <small className="dock-note warn">
+                  Too many particles to follow their light (at most 2,048).
+                </small>
+              )}
+            {mode === "classical" &&
+              live.radiation !== "off" &&
+              lightMode !== "off" &&
+              light === "gpu" && (
+                <small className="dock-note warn">
+                  This browser’s graphics can’t draw the light.
+                </small>
+              )}
+            {mode === "classical" && lightMode === "felt" && light === "feltLevel" && (
               <small className="dock-note warn">
-                Too many particles to follow their light (at most 2,048).
+                The light can act on the charges only at c ÷ 10 or c ÷ 30 (at the others its waves
+                are too short or too fast for the grid): it is only drawn.
               </small>
             )}
-            {mode === "classical" && live.radiation !== "off" && live.light && light === "gpu" && (
+            {mode === "classical" && lightMode === "felt" && light === "feltGpu" && (
               <small className="dock-note warn">
-                This browser’s graphics can’t draw the light.
+                This browser’s graphics can’t run the light’s grid: it is only drawn.
+              </small>
+            )}
+            {mode === "classical" && lightMode === "felt" && light === "felt" && !lightOnGpu && (
+              <small className="dock-note warn">
+                The light’s grid runs without the graphics card here, so very slowly.
               </small>
             )}
             {explain && (
               <small className="dock-note">
                 {mode === "atomic"
                   ? "Excited atoms emit photons at hydrogen’s real rates. Rates grow as 1/c³, so a smaller c shows it within seconds."
-                  : "Accelerating charges radiate (Larmor), and their light spreads at c and interferes. Power grows as 1/c³, so a smaller c shows it within seconds; light still crosses the box in a few frames, so slow the playback down to watch the waves travel."}
+                  : lightMode === "felt"
+                    ? "Maxwell’s equations on a grid: the light the charges emit pushes on the other charges and back on its source, reflects off the walls and is absorbed by them. Slow: each frame takes about a hundred grid steps."
+                    : "Accelerating charges radiate (Larmor), and their light spreads at c and interferes. Power grows as 1/c³, so a smaller c shows it within seconds; light still crosses the box in a few frames, so slow the playback down to watch the waves travel."}
               </small>
             )}
           </div>
@@ -2926,12 +2970,29 @@ function FieldDock({
               />
               <span className="dock-value">{formatWallTemperature(wallTemperature)}</span>
             </div>
+            {mode === "classical" && lightMode === "felt" && (
+              <div className="dock-row">
+                <input
+                  type="range"
+                  aria-label="Wall absorption"
+                  min={0}
+                  max={2}
+                  step={0.05}
+                  value={live.absorption ?? 1}
+                  onChange={(e) => onChange({ absorption: parseFloat(e.target.value) })}
+                />
+                <span className="dock-value">{formatAbsorption(live.absorption ?? 1)}</span>
+              </div>
+            )}
             {explain && (
               <small className="dock-note">
                 The walls have a temperature of their own, the starting one until you move this.
                 Anything touching a wall is shaken by the wall’s atoms until it moves at the wall’s
                 temperature: at 0 K the walls soak up the motion, and charges a field presses
                 against them settle there; hotter walls heat the gas.
+                {mode === "classical" && lightMode === "felt"
+                  ? " With the light felt, the walls are also a resistive metal: absorption sets how much light they soak up (mirror at the left, black at about the middle). Their thermal noise makes them glow at their temperature, and classically every wave the box can hold then takes the same energy kT: the box fills with light, mostly ultraviolet, the ultraviolet catastrophe that quantum physics cures."
+                  : ""}
               </small>
             )}
           </div>
@@ -2947,6 +3008,16 @@ function FieldDock({
     </div>
   );
 }
+
+// The light of Classical particles: not drawn, drawn, or acting on the
+// charges (Maxwell's equations on a grid).
+const LIGHT_MODES = [
+  ["off", "Not drawn"],
+  ["drawn", "Drawn"],
+  ["felt", "Drawn and felt"],
+];
+const formatAbsorption = (a) =>
+  a <= 0 ? "mirror" : a >= 0.95 && a <= 1.05 ? "black" : `${a.toFixed(2)}`;
 
 // The walls' temperature, short enough for the frame's panel.
 const formatWallTemperature = (ev) =>
@@ -2981,7 +3052,7 @@ function LogRange({ label, min, max, value, onChange, zero = false }) {
   );
 }
 
-function Limits({ mode, charts, settings, running }) {
+function Limits({ mode, charts, settings, light, running }) {
   const pairs = charts?.pairs;
   return (
     <div className="limits-list">
@@ -3006,7 +3077,7 @@ function Limits({ mode, charts, settings, running }) {
             <strong>Radiation.</strong> With radiation on, orbiting electrons radiate continuously
             and spiral in. Real atoms have a stable ground state and emit sharp lines.
           </li>
-          {settings.radiation !== "off" && (
+          {settings.radiation !== "off" && light !== "felt" && (
             <li>
               <strong>Radiation reaction at low speed.</strong> Each charge feels the
               Landau–Lifshitz recoil, which follows how its acceleration changes. It leaves out
@@ -3015,7 +3086,7 @@ function Limits({ mode, charts, settings, running }) {
               orbits).
             </li>
           )}
-          {settings.radiation !== "off" && settings.light !== false && (
+          {settings.radiation !== "off" && light === "drawn" && (
             <li>
               <strong>Light drawn, not felt.</strong> The waves are the radiation fields of slow
               charges (no relativistic beaming), on a grid of cells (coarser in 3D, where the whole
@@ -3026,7 +3097,7 @@ function Limits({ mode, charts, settings, running }) {
               far too weak to see.
             </li>
           )}
-          {settings.radiation !== "off" && settings.light !== false && (
+          {settings.radiation !== "off" && light === "drawn" && (
             <li>
               <strong>Colours from the local frequency.</strong> Each wave takes the colour of its
               photons, ħω, from how fast its charge’s acceleration was changing, Doppler-shifted.
@@ -3035,6 +3106,41 @@ function Limits({ mode, charts, settings, running }) {
               don’t show and deep red and violet glow dimly; the Emitted spectrum chart shows all of
               it.
             </li>
+          )}
+          {settings.radiation !== "off" && light === "felt" && (
+            <>
+              <li>
+                <strong>Light on a grid.</strong> Maxwell’s equations are solved on a grid of 5 px
+                cells (12.5 px in the flat box, a thin slab). Each charge is a cloud about 1.6 cells
+                wide: closer than a few cells, charges push each other directly (Coulomb), farther
+                away through the grid, with the light’s delay. Magnetism between charges closer than
+                about a cell is lost, and the shortest waves the grid can carry travel a little
+                slower than c. Only c ÷ 10 and c ÷ 30: at the real c a frame would need thousands of
+                grid steps.
+              </li>
+              <li>
+                <strong>Resistive walls.</strong> Beyond the box lies a gap of empty cells, then a
+                resistive layer that absorbs light (or reflects it, as its absorption is lowered).
+                Charges passing near a wall drive currents in it and are braked (their image
+                currents heat it): with cold walls most of “Radiated” is this, not light. “Radiated”
+                counts all the energy the field gives the walls, net: negative when hot walls fill
+                the box.
+              </li>
+              <li>
+                <strong>The ultraviolet catastrophe.</strong> The walls’ atoms jiggle at the wall
+                temperature (thermal noise), so they glow, and classically every wave the grid can
+                carry gets the same energy, kT: hot walls fill the box with light, mostly
+                ultraviolet at the grid’s shortest waves (Rayleigh–Jeans). Real light in a box stays
+                far dimmer (Planck); only quantum physics fixes this. Classically the box glows
+                visibly at any wall temperature.
+              </li>
+              <li>
+                <strong>Colours from five bands.</strong> The light is split into five bands, 450 to
+                650 nm, and coloured from them as the eye would see it. Visible light here is as
+                long as the box, so a band holds only a few of its waves and the glow shows patches.
+                The Emitted spectrum chart isn’t fed in this mode.
+              </li>
+            </>
           )}
           {settings.radiation !== "off" && (
             <li>

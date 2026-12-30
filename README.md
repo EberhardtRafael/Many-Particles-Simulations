@@ -246,7 +246,7 @@ in about 12 frames, so slow the playback down to watch the waves travel.
 - **A change of c** doesn't erase the light already on its way: it keeps its
   old speed until it leaves the box, alongside the new light.
 
-The limits of the light:
+The limits of the drawn light:
 
 - the waves are drawn, but they don't push the charges;
 - slow charges only (no relativistic beaming);
@@ -254,6 +254,53 @@ The limits of the light:
 - the walls don't reflect light;
 - light from before and after a change of c doesn't interfere;
 - at most 2,048 particles.
+
+**Light that the charges feel.** The Light control in the field panel has three
+choices: not drawn, drawn (the waves above) and drawn and felt. Felt, the light
+is Maxwell's equations themselves, solved on a grid (the Yee scheme: E on the
+cells' edges, B on their faces, 5 px cells in 3D, a 12.5 px slab in the flat
+box, on the GPU). The charges lay their currents on the grid (Esirkepov's
+scheme, so charge is exactly conserved) and feel its E and B, so light pushes
+on the other charges and back on its source, and a charge feels another one's
+change only after light has crossed between them.
+
+- **Split by distance.** Each charge is a cloud about 1.6 cells wide on the
+  grid. Closer than a few cells, charges push each other directly, pair by
+  pair: Coulomb minus the force between their clouds. Farther out the grid
+  carries the force. The two parts add up to Coulomb at every distance (within
+  1.4%). The charges' own magnetism comes from the grid's B, and radiation
+  reaction from each charge's field acting back on it, so the separate
+  magnetism and Landau–Lifshitz calculations are off.
+- **Resistive walls.** Beyond the box lies a gap of three empty cells, then a
+  layer that conducts (Ohm's law, J = σE): it absorbs light and screens static
+  fields instead of draining them, the way a real resistive wall does. An
+  absorption slider sets σ live: low gives a shiny metal box, high a black one.
+- **The ultraviolet catastrophe.** The walls' electrons jiggle at the wall
+  temperature (Johnson–Nyquist noise, sized by the same σ, as the
+  fluctuation–dissipation theorem requires), so absorption and emission
+  balance in equilibrium. Classically every wave the grid carries then gets
+  kT (Rayleigh–Jeans): hot walls fill the box with light, nearly all of it
+  ultraviolet at the grid's shortest waves, and even walls at room
+  temperature would glow visibly. This is the failure of classical physics
+  that Planck fixed in 1900. Walls at 0 K only absorb.
+- **What the eye sees.** The grid keeps a smoothed copy of B (a triangle
+  average over a twentieth of a frame, which removes the ultraviolet) and runs
+  it through five band-pass filters, 450 to 650 nm, each with its band's
+  energy. Those five samples of the spectrum give the colour through the CIE
+  1931 colour-matching functions, then sRGB. With hot walls and no charges,
+  the bands measure the Rayleigh–Jeans energy within 2–30% from 0.5 to 6 eV
+  (the box is only a few visible wavelengths across).
+- **The ledger.** The field's energy on the grid is part of the total, and
+  "Radiated" is the net energy the field gives the walls: negative when hot
+  walls fill the box. With cold walls most of it is the walls braking charges
+  that pass near them (their image currents heat the wall), not light.
+
+The limits of the felt light: only c ÷ 10 and c ÷ 30 (at the real c a frame
+would need thousands of grid steps); magnetism between charges closer than
+about a cell is lost; the shortest waves travel a little slower than c;
+visible light here is as long as the box, so each colour band holds only a few
+waves and the glow shows patches; the Emitted spectrum chart isn't fed in this
+mode; without the GPU's float textures the grid runs on the CPU, very slowly.
 
 It runs in 3D (a cube) or 2D (a flat box), and takes the same external fields,
 walls and the charges' own magnetism as the Bohr tab (see
@@ -442,10 +489,13 @@ reopen them). They exist only while there is a run.
 On computer screens the whole page is drawn at 80% of its size, as a browser
 zoom of 80% would; phones keep the full size.
 
-On a phone held upright the frame sits on top with the charts below it, the
-controls in a bar at the bottom, and the starting conditions in a sheet you
-drag up by its handle. In fullscreen the charts become a drawer from the side,
-with a Charts button.
+On a phone held upright the starting conditions sit in a row above the frame
+(it scrolls sideways), with zoom, ⌖ and the playback button inside the frame's
+corner. The field panel, the legend and the stats follow below the frame, then
+the charts. Pause, Step, Restart and New are in a bar at the bottom, and
+"About this model" is a sheet you drag up by its handle. Panels open as sheets
+just above the bottom bar. In fullscreen the charts become a drawer from the
+side, with a Charts button.
 
 ## Numerics and performance
 
@@ -541,6 +591,11 @@ visitors, without cookies.
 - `lib/waves.js`: the light of the Classical particles tab (retarded radiation
   fields of the charges, coloured by frequency and seen as the eye would,
   computed and drawn on the GPU)
+- `lib/maxwell.js`: the Maxwell grid for the felt light (Yee scheme, charge
+  clouds, current laying, resistive walls with thermal noise), on the CPU: the
+  reference and the fallback
+- `lib/maxwellGpu.js`: the same grid on the GPU, and its colour filters
+- `lib/gridLight.js`: draws the grid's light from the five colour bands
 - `lib/diagnostics.js`: temperatures, histograms, phase space, bound pairs
 - `lib/physics.js`: units, constants, Bohr levels, emission rates, field units,
   ionization thresholds and the magnetism levels
