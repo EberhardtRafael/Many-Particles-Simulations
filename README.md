@@ -425,6 +425,10 @@ the simulation speed, the frame rate limit, the integration accuracy and (Star
 cluster) the star drawing size; the atom tabs add their field panel. Panels that
 open on demand close when you click outside them or press Esc.
 
+The legend, the stats line (frames, FPS, energy error and so on) and the
+tab's event counts sit in a see-through strip along the frame's bottom edge,
+so the frame gets that height too; on a phone they sit below the frame.
+
 The charts slide in from the right when a run starts or resumes, stay until you
 close them with their ×, and come back when the pointer reaches the right edge
 of the screen. They exist only while there is a run.
