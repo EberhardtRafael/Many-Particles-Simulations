@@ -325,7 +325,7 @@ walls and the charges' own magnetism as the Bohr tab (see
 
 ## Bohr atom (semi-classical)
 
-![A hydrogen gas in the Bohr model, in a turning 3D box: atoms drawn by the size of their energy level, among free protons and electrons](docs/demo-bohr-atom.webp)
+![A hydrogen gas in the Bohr model, in a turning 3D box: excited atoms glow in their level's colour among free protons and electrons, and photons fly between them](docs/demo-bohr-atom.webp)
 
 Hydrogen with Bohr's rule L = nħ. Atoms are particles carrying a level n, with
 energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
@@ -338,7 +338,8 @@ energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
   **Recombination** is three-body: a pair bound below the top level becomes an
   atom, and the leftover energy goes to the nearest particle.
 - **Radiation.** Excited atoms decay at hydrogen's real spontaneous emission
-  rates and emit sharp lines (Lyman, Balmer).
+  rates and emit sharp lines (Lyman, Balmer). The photons travel and can be
+  absorbed again (next subsection).
 - **Levels above n_max are dropped.** At the chosen density those orbits would
   overlap their neighbours (pressure ionization).
 - **3D or 2D.** By default the gas fills a cube with the same mean spacing as
@@ -348,10 +349,56 @@ energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
 - **External fields** ionize atoms and split their lines, and moving charges
   can feel each other's magnetism (next section).
 - **Its own limits** are listed in the app: no molecules, hydrogen only,
-  statistical transition rules, emission rates borrowed from quantum mechanics,
-  first-order line shifts from the lab fields only, uniform and steady fields,
-  only the slow-charge part of the charges' own magnetism, soft walls that
-  don't absorb charges, and (in 2D) a flat world.
+  statistical transition rules, emission and absorption rates borrowed from
+  quantum mechanics, first-order line shifts from the lab fields only, uniform
+  and steady fields, only the slow-charge part of the charges' own magnetism,
+  soft walls that don't absorb charges, photons as particles, the walls' light
+  as a steady bath, an ideal lamp and spectrometer, and (in 2D) a flat world.
+
+### Light in the Bohr atom tab
+
+- **Photons travel.** A decaying atom sends its photon in a random direction,
+  with the exact Doppler shift and recoil, and the photon flies at the tab's c.
+  The first atom in the line's lower level whose cross-section it crosses
+  absorbs it (strength from the Einstein relations, natural Lorentzian width,
+  Doppler shift from the atom's motion). In the flat box the photons move in a
+  slab one mean spacing thick. Photons that escape fill the spectrum chart.
+- **What you see.** Photons are glowing sparks. The "All light" button (on by
+  default) shows every photon, the invisible series in false colours: Lyman
+  (ultraviolet) violet-white, Paschen (infrared) orange, Brackett deep red. Off,
+  only the visible Balmer photons show, as the eye sees them. When an atom
+  absorbs, a fading dotted streak joins the point where the photon vanished to
+  the atom, and the atom flashes in the photon's colour. Excited atoms are soft
+  glows in their level's colour, brightest for n = 2.
+- **Stimulated emission.** A photon passing an atom in its line's upper level
+  can stimulate a twin, with σ_stim = (g_l/g_u)·σ_abs. Checked against
+  Einstein's prediction: 187 stimulated emissions against 173 expected.
+- **Photoionization and radiative recombination.** Photons above a level's
+  edge ionize atoms with Kramers' cross-section σ = (64π/3√3)·α·a₀²·m·(I/E)³,
+  α taken at the tab's c. A free electron can also be captured alone, giving
+  off a photon (Milne's relation, σ_rec = g_m·(hν)²/(2μc²ε)·σ_ion). The levels
+  chart shows the ionized share next to Saha's value at the measured
+  temperature.
+- **The walls.** The Wall absorption slider runs from mirror (0) to black (1):
+  a photon reaching a wall is absorbed with that probability, otherwise
+  reflected. The walls' own thermal light is a Planck field at their
+  temperature, not individual photons, so it reaches Planck's density at any
+  temperature. Atoms absorb from it, are stimulated by it and are ionized by
+  it at the exact rates, and its energy is booked as the walls' outside work.
+  Checked: levels relax to Boltzmann at the walls' temperature (91% in n = 1
+  against 90.2% at 2 eV), and 30 eV walls ionize 92–99% of the gas against
+  Saha's 93–98%.
+- **White light and the spectrometer.** The White light control in the Fields
+  panel turns on a lamp outside the box, shining in through the middle of the
+  left side. A spectrometer outside the right side records what comes out, and
+  the Spectrometer chart plots the share of light that gets through against
+  energy. The dips are the atoms' absorption lines: Lyman α is the deepest while
+  most atoms sit in n = 1 (0.62 transmitted in 3D at 1 eV), and Hα barely shows
+  until many atoms sit in n = 2. The photons are drawn more often near the
+  lines and weighted to undo that, so the chart settles faster. The stream
+  between the lamp, the box and the spectrometer is only drawn; after the box
+  it is thinned to the measured transmission. For a see-through box, set the
+  walls to black and 0 K.
 
 ## External fields and the charges' own magnetism (atom tabs)
 
@@ -503,6 +550,11 @@ close them with their ×, and come back when the pointer reaches the right edge
 of the screen (after it has left that edge once, so closing them doesn't
 reopen them). They exist only while there is a run.
 
+Switching a live control on pops up a toast at the top centre of the screen:
+what the change does, and which chart to watch. It stays longer for longer
+text, waits while the pointer is on it, and closes with its ×. Adjusting a
+control that is already on, or switching it off, shows none.
+
 On computer screens the whole page is drawn at 80% of its size, as a browser
 zoom of 80% would; phones keep the full size.
 
@@ -607,6 +659,8 @@ visitors, without cookies.
 - `lib/gpuForces.js`: all-pairs forces on the GPU (flat, 3D gravity or 3D charges),
   and the charges' own magnetic field in the same pass
 - `lib/renderer.js`: WebGL point-sprite renderer
+- `lib/photons.js`: the Bohr atom tab's photons (travel, absorption,
+  stimulated emission, photoionization, walls, the white beam)
 - `lib/waves.js`: the light of the Classical particles tab (retarded radiation
   fields of the charges, coloured by frequency and seen as the eye would,
   computed and drawn on the GPU)

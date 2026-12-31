@@ -355,6 +355,95 @@ function SpectrumChart({ spectrum, yLabel = "energy emitted" }) {
   return <canvas ref={ref} className="chart-canvas" />;
 }
 
+// The spectrometer behind the box: the share of the white beam that comes
+// out, bin by bin, against photon energy on a log scale. Dark lines are the
+// atoms taking light at their lines; the drop above an edge is
+// photoionization. Bins the beam has barely reached aren't drawn.
+const SPECTROMETER_MARKS = [
+  { ev: RYDBERG_EV * (1 / 9 - 1 / 16), label: "Pα", row: 0 },
+  { ev: RYDBERG_EV * (1 / 4 - 1 / 9), label: "Hα", row: 0 },
+  { ev: RYDBERG_EV * (1 / 4 - 1 / 16), label: "Hβ", row: 1 },
+  { ev: RYDBERG_EV / 4, label: "n=2 edge", row: 3 },
+  { ev: RYDBERG_EV * (1 - 1 / 4), label: "Lyα", row: 0 },
+  { ev: RYDBERG_EV * (1 - 1 / 9), label: "Lyβ", row: 1 },
+  { ev: RYDBERG_EV, label: "n=1 edge", row: 3, align: "right" },
+];
+function SpectrometerChart({ spectrometer }) {
+  const ref = useCanvas(
+    (ctx, w, h) => {
+      const { incident, transmitted, minEV, maxEV } = spectrometer;
+      const lo = Math.log10(minEV);
+      const hi = Math.log10(maxEV);
+      const { ph, sx } = frame(ctx, w, h, {
+        xLabel: "photon energy ħω (eV, log scale)",
+        yLabel: "share that gets through",
+        xMin: lo,
+        xMax: hi,
+      });
+      ctx.fillStyle = AXIS;
+      ctx.textAlign = "center";
+      for (const t of [0.5, 1, 2, 5, 10])
+        ctx.fillText(String(t), sx(Math.log10(t)), PAD.top + ph + 12);
+      const sy = (v) => PAD.top + ph * (1 - v / 1.2);
+      ctx.strokeStyle = GRID;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(PAD.left, sy(1) + 0.5);
+      ctx.lineTo(sx(hi), sy(1) + 0.5);
+      ctx.stroke();
+      SPECTROMETER_MARKS.forEach((m) => {
+        const x = sx(Math.log10(m.ev));
+        const row = PAD.top + 8 + 11 * m.row;
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, row + 3);
+        ctx.lineTo(x + 0.5, PAD.top + ph);
+        ctx.stroke();
+        ctx.textAlign = m.align ?? "center";
+        ctx.fillText(m.label, m.align === "right" ? x - 2 : x, row);
+        ctx.textAlign = "center";
+      });
+      ctx.setLineDash([]);
+      ctx.fillStyle = AXIS;
+      ctx.textAlign = "right";
+      for (const t of [0, 0.5, 1]) ctx.fillText(String(t), PAD.left - 3, sy(t) + 3);
+      // The transmission as a line, one point per pixel column: what came
+      // out ÷ what went in, summed over the column's bins (a line one bin
+      // wide still shows as a notch).
+      const bins = incident.length;
+      const enough = Math.max(...incident) * 0.02;
+      const columns = new Map();
+      for (let b = 0; b < bins; b++) {
+        if (!(incident[b] > 0)) continue;
+        const col = Math.round(sx(lo + ((hi - lo) * (b + 0.5)) / bins));
+        const ev = minEV * (maxEV / minEV) ** ((b + 0.5) / bins);
+        const c = columns.get(col) ?? { sent: 0, out: 0, ev };
+        c.sent += incident[b];
+        c.out += transmitted[b];
+        columns.set(col, c);
+      }
+      for (const [col, c] of columns) {
+        if (!(c.sent > enough)) columns.delete(col);
+        else c.t = Math.min(1.2, c.out / c.sent);
+      }
+      const points = [...columns.entries()].sort((a, b) => a[0] - b[0]);
+      ctx.lineWidth = 1.5;
+      for (let i = 1; i < points.length; i++) {
+        const [x0, p0] = points[i - 1];
+        const [x1, p1] = points[i];
+        const [r, g, bl] = photonColor(p1.ev);
+        ctx.strokeStyle = `rgb(${Math.round(255 * r)}, ${Math.round(255 * g)}, ${Math.round(255 * bl)})`;
+        ctx.beginPath();
+        ctx.moveTo(x0, sy(p0.t));
+        ctx.lineTo(x1, sy(p1.t));
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1;
+    },
+    [spectrometer],
+  );
+  return <canvas ref={ref} className="chart-canvas" />;
+}
+
 // Line shifts caused by the fields: each emitted photon's energy minus the
 // unshifted Bohr line, summed over all lines. Zeeman alone gives the normal
 // triplet (0, ±μ_B·B); the Stark effect spreads lines symmetrically.
@@ -1213,13 +1302,30 @@ function SpeciesCharts({ mode, charts, radiationOn, lightFelt, running }) {
                   (100 * charts.ions) /
                     Math.max(1, charts.ions + charts.levels.reduce((s, v) => s + v, 0)),
                 )}
-                %
+                %{charts.saha != null && ` · Saha ${(100 * charts.saha).toFixed(0)}%`}
               </span>
             </figcaption>
             <LevelsChart levels={charts.levels} ions={charts.ions} kT={charts.kT} />
             <p className="chart-note">
               Bars: share of atoms in each level. White ticks: Boltzmann, 2n²·e^(−Eₙ/kT), at the
-              measured temperature.
+              measured temperature. Saha: the ionized share a gas in equilibrium would have at that
+              temperature and this box&apos;s density.
+            </p>
+          </figure>
+        )}
+
+        {mode === "atomic" && charts.spectrometer && (
+          <figure className="chart">
+            <figcaption>
+              <strong>Spectrometer</strong>
+              <span>white light through the gas</span>
+            </figcaption>
+            <SpectrometerChart spectrometer={charts.spectrometer} />
+            <p className="chart-note">
+              The share of the lamp’s light that comes out of the far side, at each energy. Dark
+              gaps: atoms taking light at their lines (Lyman from n = 1, Balmer only from atoms in n
+              = 2). Above an edge, atoms in that level are ionized. Light the atoms re-emit goes
+              every way and isn’t counted.
             </p>
           </figure>
         )}

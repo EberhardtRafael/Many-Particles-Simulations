@@ -563,6 +563,11 @@ fieldset:disabled {
   align-items: center;
 }
 
+/* The visible photons' swatch: the Balmer lines' colours. */
+.dot.visible-light {
+  background: linear-gradient(90deg, #ff2a1a 0 40%, #00d0ff 40% 70%, #8a4dff 70%);
+}
+
 .legend-levels .dot {
   margin-right: 3px;
 }
@@ -1278,18 +1283,65 @@ fieldset:disabled {
   opacity: 0.85;
 }
 
-.notice {
-  position: absolute;
+/* The toast: a pop-up card at the top centre of the screen, saying what just
+   happened or what a change will do. */
+.toast {
+  position: fixed;
   left: 50%;
-  bottom: 16px;
+  top: 16px;
   transform: translateX(-50%);
-  max-width: calc(100% - 32px);
-  padding: 8px 14px;
-  background: rgba(20, 20, 20, 0.85);
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 40px));
+  padding: 12px 36px 12px 14px;
+  background: #1b1b1b;
   border: 1px solid #6b5a2c;
-  border-radius: 8px;
+  border-left: 4px solid #ffcc55;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  color: #ddd;
+  animation: toast-in 0.25s ease-out;
+}
+.toast-title {
+  display: block;
+  margin-bottom: 4px;
   color: #ffdd88;
-  font-size: 0.88rem;
+  font-size: 0.95rem;
+}
+.toast-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.toast-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 0 6px;
+  background: none;
+  border: none;
+  color: #aaa;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.toast-close:hover {
+  color: #fff;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
 }
 
 .hubble-fork {
@@ -1626,7 +1678,6 @@ fieldset:disabled {
 
 .view-controls,
 .intro-card,
-.notice,
 .field-dock,
 .playback-panel,
 .app.maximized .view-controls {
@@ -1637,6 +1688,12 @@ fieldset:disabled {
 }
 
 @media (max-width: 700px) and (orientation: portrait) {
+  /* On a phone the frame may be scrolled away while the Fields panel below it
+     is in use, so the notice stays at the bottom of the screen. */
+  .toast {
+    top: 10px;
+    width: calc(100vw - 20px);
+  }
   /* On a phone the playback panel opens over the page's text, not over the
      frame: see-through there would mix the two. */
   .app:not(.maximized) .playback-panel {
