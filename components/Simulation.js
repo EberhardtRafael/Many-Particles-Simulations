@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import Charts, { formatTemperature } from "./Charts";
 import { temperatureColor } from "../lib/diagnostics";
 import { EVOLUTION_LEVELS } from "../lib/stellar";
@@ -354,6 +354,11 @@ export default function Simulation() {
   // Maximized: the canvas fills the whole screen (browser fullscreen when
   // allowed), with the charts floating over it, nearly transparent.
   const [maximized, setMaximized] = useState(false);
+  // A phone held upright, not in fullscreen: one column, and everything
+  // that explains starts folded.
+  const compact = isPhone && !maximized;
+  // A phone's Fields panel, opened from the frame's top controls.
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   // In fullscreen the controls, view buttons and stats hide themselves after
   // a few seconds; a tap on the screen (or moving the mouse) brings them back.
   const [chromeVisible, setChromeVisible] = useState(true);
@@ -364,9 +369,6 @@ export default function Simulation() {
     chromeTimer.current = setTimeout(() => setChromeVisible(false), 3500);
   };
   // Called from the canvas listeners; always sees the current `maximized`.
-  const onCanvasTap = useEffectEvent(() => {
-    if (maximized) showChrome();
-  });
   useEffect(() => () => clearTimeout(chromeTimer.current), []);
   // Timer that hides the current notice.
   const noticeTimer = useRef(null);
@@ -426,7 +428,7 @@ export default function Simulation() {
   // Dragging the phone setup sheet by its handle. While dragging, the sheet
   // follows the finger; on release it settles open or closed (whichever is
   // nearer), and a tap without movement toggles it.
-  const SHEET_PEEK = 30; // px of the closed sheet left visible (the handle)
+  const SHEET_PEEK = 0; // px of the closed sheet left visible: none (About opens it)
   const sheetRef = useRef(null);
   useDismiss(aboutOpen, sheetRef, () => setAboutOpen(false), '[aria-controls="about-drawer"]');
   const sheetDragRef = useRef(null);
@@ -475,6 +477,31 @@ export default function Simulation() {
 
   const stageRef = useRef(null);
   const workerRef = useRef(null);
+  // A tap on the frame: in fullscreen it shows the controls; with a finger
+  // it also pauses or resumes a run.
+  const onCanvasTap = useEffectEvent((touch) => {
+    if (maximized || compact) showChrome();
+    if (touch && phase !== "setup") {
+      // As the Pause / Resume button does.
+      workerRef.current?.postMessage({ type: phase === "running" ? "pause" : "resume" });
+      setPhase(phase === "running" ? "paused" : "running");
+      if (phase !== "running") setChartsOpen(true);
+    }
+  });
+  // A double click or double tap on the frame: fullscreen on or off.
+  const onCanvasDoubleTap = useEffectEvent(() => toggleMaximized());
+  // Holding a finger on the frame's right half plays a run at twice the
+  // speed until it lifts (the playback setting itself doesn't change).
+  const [holdFast, setHoldFast] = useState(false);
+  const onCanvasHold = useEffectEvent((on) => {
+    if (on && phase !== "running") return false;
+    setHoldFast(on);
+    workerRef.current?.postMessage({
+      type: "playback",
+      playback: on ? { ...playback, speed: playback.speed * 2 } : playback,
+    });
+    return true;
+  });
 
   // Create the canvas imperatively (an OffscreenCanvas can only be
   // transferred once, and React may mount effects twice in development) and
@@ -572,7 +599,20 @@ export default function Simulation() {
         // pointer already gone
       }
       pointers.set(e.pointerId, toWorld(e));
-      tap = { x: e.clientX, y: e.clientY, t: performance.now() };
+      tap = {
+        x: e.clientX,
+        y: e.clientY,
+        t: performance.now(),
+        touch: e.pointerType === "touch",
+      };
+      clearTimeout(holdTimer);
+      const r = canvas.getBoundingClientRect();
+      if (tap.touch && pointers.size === 1 && e.clientX > r.left + r.width / 2) {
+        const start = tap;
+        holdTimer = setTimeout(() => {
+          if (tap === start && pointers.size === 1) holding = onCanvasHold(true);
+        }, 400);
+      }
       panOnly = e.shiftKey || e.button === 1 || e.button === 2;
       canvas.classList.add("dragging");
       if (pointers.size === 2) pinch = pinchState();
@@ -580,6 +620,8 @@ export default function Simulation() {
     canvas.addEventListener("pointermove", (e) => {
       const last = pointers.get(e.pointerId);
       if (!last) return;
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) >= 8) clearTimeout(holdTimer);
+      if (holding) return; // a finger held for speed doesn't turn the view
       const p = toWorld(e);
       pointers.set(e.pointerId, p);
       if (pointers.size >= 2 && pinch) {
@@ -605,15 +647,38 @@ export default function Simulation() {
     });
     // A short touch or click without dragging is a tap (shows the controls
     // in fullscreen).
+    // With a finger a second tap within 300 ms makes a double tap, so a
+    // single tap waits that long before it counts.
     let tap = null;
+    let holdTimer = null;
+    let holding = false;
+    let lastTap = null;
+    let tapTimer = null;
     const endPointer = (e) => {
+      clearTimeout(holdTimer);
+      if (holding) {
+        holding = false;
+        onCanvasHold(false);
+        tap = null;
+      }
       if (
         tap &&
         pointers.size === 1 &&
         Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 8 &&
         performance.now() - tap.t < 350
       ) {
-        onCanvasTap();
+        if (!tap.touch) onCanvasTap(false);
+        else if (lastTap && performance.now() - lastTap < 300) {
+          clearTimeout(tapTimer);
+          lastTap = null;
+          onCanvasDoubleTap();
+        } else {
+          lastTap = performance.now();
+          tapTimer = setTimeout(() => {
+            lastTap = null;
+            onCanvasTap(true);
+          }, 300);
+        }
       }
       tap = null;
       pointers.delete(e.pointerId);
@@ -636,7 +701,12 @@ export default function Simulation() {
       },
       { passive: false },
     );
-    canvas.addEventListener("dblclick", () => worker.postMessage({ type: "center" }));
+    // A double click: fullscreen on or off (with a finger, see endPointer).
+    canvas.addEventListener("dblclick", (e) => {
+      if (e.pointerType !== "touch" && !e.sourceCapabilities?.firesTouchEvents) {
+        onCanvasDoubleTap();
+      }
+    });
 
     const offscreen = canvas.transferControlToOffscreen();
     worker.postMessage({ type: "init", canvas: offscreen, dpr }, [offscreen]);
@@ -730,16 +800,19 @@ export default function Simulation() {
     // slide in where there's space beside the canvas for them.
     setAboutOpen(false);
     setChartsOpen(true);
+    showChrome(); // on a phone the controls fade a few seconds later
   };
   const restart = () => {
     send({ type: "restart" });
     setPhase("running");
     setChartsOpen(true);
+    showChrome();
   };
   const togglePause = () => {
     send({ type: phase === "running" ? "pause" : "resume" });
     setPhase(phase === "running" ? "paused" : "running");
     if (phase !== "running") setChartsOpen(true); // resuming
+    showChrome();
   };
 
   const selectedTypes = Object.values(settings.chargeTypes || {}).filter(Boolean).length;
@@ -840,10 +913,54 @@ export default function Simulation() {
     </p>
   );
 
+  // The live controls: over the frame, or on a phone with the starting
+  // conditions above it.
+  const docks = (
+    <>
+      {hasLive && backend && (
+        <FieldDock
+          mode={mode}
+          live={liveFor(activeSettings.space, live)}
+          space={activeSettings.space}
+          massRatio={mode === "atomic" ? activeSettings.massRatio : REAL_MASS_RATIO}
+          startTemperature={activeSettings.temperature}
+          share={stats.magneticShare}
+          fastest={stats.fastestOverC}
+          light={stats.light}
+          lightOnGpu={stats.lightOnGpu}
+          running={!isSetup}
+          inline={false}
+          onDismiss={compact ? () => setFieldsOpen(false) : undefined}
+          onChange={updateLive}
+        />
+      )}
+    </>
+  );
+  const startBar = (
+    <StartBar
+      mode={mode}
+      settings={settings}
+      update={update}
+      updateNested={updateNested}
+      selectedTypes={selectedTypes}
+      locked={!isSetup}
+      aboutOpen={aboutOpen}
+      onAbout={() => setAboutOpen((o) => !o)}
+      stacked={compact}
+    />
+  );
   return (
     <div
       className={
-        maximized ? (chromeVisible ? "app maximized" : "app maximized chrome-hidden") : "app"
+        maximized
+          ? chromeVisible
+            ? "app maximized"
+            : "app maximized chrome-hidden"
+          : compact && phase === "running" && !chromeVisible && !fieldsOpen
+            ? "app compact chrome-hidden"
+            : compact
+              ? "app compact"
+              : "app"
       }
       onMouseMove={maximized ? showChrome : undefined}
     >
@@ -909,21 +1026,17 @@ export default function Simulation() {
         </div>
 
         <div className="canvas-holder">
-          <StartBar
-            mode={mode}
-            settings={settings}
-            update={update}
-            updateNested={updateNested}
-            selectedTypes={selectedTypes}
-            locked={!isSetup}
-            aboutOpen={aboutOpen}
-            onAbout={() => setAboutOpen((o) => !o)}
-          />
+          {compact ? <div className="phone-setup">{startBar}</div> : startBar}
           {/* The frame and what floats over it: placed from the frame's own
               edges (on a phone the starting conditions sit below it). */}
           <div className="frame">
             {/* The canvas is inserted here imperatively (see the effect above). */}
             <div ref={stageRef} className="canvas-slot" />
+            {holdFast && (
+              <div className="hold-badge" aria-hidden="true">
+                ⏩︎ {playback.speed * 2}×
+              </div>
+            )}
             {playbackOpen && !isSetup && (
               <PlaybackPanel
                 mode={mode}
@@ -932,229 +1045,242 @@ export default function Simulation() {
                 onClose={() => setPlaybackOpen(false)}
               />
             )}
-            {hasLive && backend && (
-              <FieldDock
-                mode={mode}
-                live={liveFor(activeSettings.space, live)}
-                space={activeSettings.space}
-                massRatio={mode === "atomic" ? activeSettings.massRatio : REAL_MASS_RATIO}
-                startTemperature={activeSettings.temperature}
-                share={stats.magneticShare}
-                fastest={stats.fastestOverC}
-                light={stats.light}
-                lightOnGpu={stats.lightOnGpu}
-                running={!isSetup}
-                inline={isPhone && !maximized}
-                onChange={updateLive}
-              />
-            )}
-            {isSetup && backend && (
+            {!compact && docks}
+            {compact && fieldsOpen && <div className="dock-pop">{docks}</div>}
+            {isSetup && backend && !(compact && fieldsOpen) && (
               <div className="intro-card">
                 <strong>{MODES[mode].intro.title}</strong>
                 <p>{MODES[mode].intro.text}</p>
                 <p className="intro-tip">{MODES[mode].intro.tip}</p>
               </div>
             )}
-            {!isSetup && (
+            {(!isSetup || (compact && hasLive)) && (
               <div className="view-controls" role="group" aria-label="View">
-                {mode === "rings" && (
+                {compact && hasLive && (
                   <button
                     type="button"
-                    onClick={() => send({ type: "nudge" })}
-                    title="Slow the biggest body by 8%: its orbit turns eccentric and dips closer to the planet at every pass"
+                    className={fieldsOpen ? "fields-toggle active" : "fields-toggle"}
+                    aria-expanded={fieldsOpen}
+                    onClick={() => setFieldsOpen((o) => !o)}
+                    title="Fields, magnetism, radiation and walls"
                   >
-                    Nudge inward
+                    Fields
                   </button>
                 )}
-                {mode === "tidal" && (
-                  <button
-                    type="button"
-                    className={playback.originColors ? "active" : ""}
-                    aria-pressed={!!playback.originColors}
-                    onClick={() => updatePlayback("originColors", !playback.originColors)}
-                    title="Colour every star by the galaxy it started in (blue: first, orange: second), to see who ends up where"
-                  >
-                    Origin colours
-                  </button>
-                )}
-                {mode === "atomic" && (
-                  <button
-                    type="button"
-                    className={playback.allLight ? "active" : ""}
-                    aria-pressed={!!playback.allLight}
-                    onClick={() => updatePlayback("allLight", !playback.allLight)}
-                    title="Show every photon, the invisible ones in false colour (ultraviolet Lyman violet-white, infrared orange to red), as astronomers' filters do. Off: only the visible photons, as the eye sees them."
-                  >
-                    All light
-                  </button>
-                )}
-                {mode === "galaxy" && (
+                {!isSetup && (
                   <>
-                    <button
-                      type="button"
-                      className={playback.velocityMap ? "active" : ""}
-                      aria-pressed={!!playback.velocityMap}
-                      onClick={() => updatePlayback("velocityMap", !playback.velocityMap)}
-                      title="Colour the galaxy by its speed along your line of sight: blue coming towards you, red moving away (a velocity map, as astronomers measure rotation)"
-                    >
-                      Rotation map
-                    </button>
-                    {runInfo?.settings?.darkMatter && (
+                    {mode === "rings" && (
                       <button
                         type="button"
-                        className={stats.darkMatter ? "active" : ""}
-                        aria-pressed={!!stats.darkMatter}
-                        onClick={() => send({ type: "halo", enabled: !stats.darkMatter })}
-                        title="Switch the dark matter halo off (or back on) while the galaxy runs"
+                        onClick={() => send({ type: "nudge" })}
+                        title="Slow the biggest body by 8%: its orbit turns eccentric and dips closer to the planet at every pass"
                       >
-                        Dark matter {stats.darkMatter ? "on" : "off"}
+                        Nudge inward
+                      </button>
+                    )}
+                    {mode === "tidal" && (
+                      <button
+                        type="button"
+                        className={playback.originColors ? "active" : ""}
+                        aria-pressed={!!playback.originColors}
+                        onClick={() => updatePlayback("originColors", !playback.originColors)}
+                        title="Colour every star by the galaxy it started in (blue: first, orange: second), to see who ends up where"
+                      >
+                        Origin colours
+                      </button>
+                    )}
+                    {mode === "atomic" && (
+                      <button
+                        type="button"
+                        className={playback.allLight ? "active" : ""}
+                        aria-pressed={!!playback.allLight}
+                        onClick={() => updatePlayback("allLight", !playback.allLight)}
+                        title="Show every photon, the invisible ones in false colour (ultraviolet Lyman violet-white, infrared orange to red), as astronomers' filters do. Off: only the visible photons, as the eye sees them."
+                      >
+                        All light
+                      </button>
+                    )}
+                    {mode === "galaxy" && (
+                      <>
+                        <button
+                          type="button"
+                          className={playback.velocityMap ? "active" : ""}
+                          aria-pressed={!!playback.velocityMap}
+                          onClick={() => updatePlayback("velocityMap", !playback.velocityMap)}
+                          title="Colour the galaxy by its speed along your line of sight: blue coming towards you, red moving away (a velocity map, as astronomers measure rotation)"
+                        >
+                          Rotation map
+                        </button>
+                        {runInfo?.settings?.darkMatter && (
+                          <button
+                            type="button"
+                            className={stats.darkMatter ? "active" : ""}
+                            aria-pressed={!!stats.darkMatter}
+                            onClick={() => send({ type: "halo", enabled: !stats.darkMatter })}
+                            title="Switch the dark matter halo off (or back on) while the galaxy runs"
+                          >
+                            Dark matter {stats.darkMatter ? "on" : "off"}
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      className={playbackOpen ? "active" : ""}
+                      aria-expanded={playbackOpen}
+                      aria-controls="playback-panel"
+                      onClick={() => setPlaybackOpen((o) => !o)}
+                      title="Playback: speed, frame rate and accuracy, at any time"
+                      aria-label={`Playback, ${playback.speed}×`}
+                    >
+                      ▷︎ {playback.speed}×
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Zoom out"
+                      onClick={() => send({ type: "zoom", factor: 1 / 1.5, center: true })}
+                    >
+                      −
+                    </button>
+                    <button
+                      type="button"
+                      className="zoom-level"
+                      title="Zoom level: click to go back to 1× (also: mouse wheel, or pinch on touchscreens)"
+                      onClick={() => send({ type: "resetZoom" })}
+                    >
+                      {zoom < 10 ? zoom.toFixed(1) : Math.round(zoom)}×
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Zoom in"
+                      onClick={() => send({ type: "zoom", factor: 1.5, center: true })}
+                    >
+                      +
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => send({ type: "center" })}
+                      title={
+                        mode === "gravity"
+                          ? "Centre the view on the cluster's centre of mass (or double-click the frame). Drag the frame to look around."
+                          : "Centre the view on the box (or double-click the frame). Drag the frame to look around."
+                      }
+                    >
+                      ⌖︎<span className="label"> Center</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleMaximized}
+                      aria-pressed={maximized}
+                      title={
+                        maximized
+                          ? "Back to the normal layout (Esc)"
+                          : "Fill the screen with the simulation"
+                      }
+                    >
+                      {maximized ? "⤡︎" : "⤢︎"}
+                    </button>
+                    {maximized && isPhone && (
+                      <button
+                        type="button"
+                        className={chartsOpen ? "active" : ""}
+                        onClick={() => setChartsOpen((o) => !o)}
+                        title="Show or hide the charts"
+                      >
+                        <Icon name="charts" size={16} />
                       </button>
                     )}
                   </>
-                )}
-                <button
-                  type="button"
-                  className={playbackOpen ? "active" : ""}
-                  aria-expanded={playbackOpen}
-                  aria-controls="playback-panel"
-                  onClick={() => setPlaybackOpen((o) => !o)}
-                  title="Playback: speed, frame rate and accuracy, at any time"
-                  aria-label={`Playback, ${playback.speed}×`}
-                >
-                  ▷︎ {playback.speed}×
-                </button>
-                <button
-                  type="button"
-                  aria-label="Zoom out"
-                  onClick={() => send({ type: "zoom", factor: 1 / 1.5, center: true })}
-                >
-                  −
-                </button>
-                <button
-                  type="button"
-                  className="zoom-level"
-                  title="Zoom level: click to go back to 1× (also: mouse wheel, or pinch on touchscreens)"
-                  onClick={() => send({ type: "resetZoom" })}
-                >
-                  {zoom < 10 ? zoom.toFixed(1) : Math.round(zoom)}×
-                </button>
-                <button
-                  type="button"
-                  aria-label="Zoom in"
-                  onClick={() => send({ type: "zoom", factor: 1.5, center: true })}
-                >
-                  +
-                </button>
-                <button
-                  type="button"
-                  onClick={() => send({ type: "center" })}
-                  title={
-                    mode === "gravity"
-                      ? "Centre the view on the cluster's centre of mass (or double-click the frame). Drag the frame to look around."
-                      : "Centre the view on the box (or double-click the frame). Drag the frame to look around."
-                  }
-                >
-                  ⌖︎<span className="label"> Center</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={toggleMaximized}
-                  aria-pressed={maximized}
-                  title={
-                    maximized
-                      ? "Back to the normal layout (Esc)"
-                      : "Fill the screen with the simulation"
-                  }
-                >
-                  {maximized ? "⤡︎" : "⤢︎"}
-                </button>
-                {maximized && isPhone && (
-                  <button
-                    type="button"
-                    className={chartsOpen ? "active" : ""}
-                    onClick={() => setChartsOpen((o) => !o)}
-                    title="Show or hide the charts"
-                  >
-                    <Icon name="charts" size={16} />
-                  </button>
                 )}
               </div>
             )}
             {/* Legend, stats and events: a see-through strip along the frame's
               bottom edge (below the frame on a phone). */}
-            <div className="frame-info">
-              <Legend
-                mode={mode}
-                velocityMap={!!playback.velocityMap}
-                allLight={!!playback.allLight}
-                originColors={!!playback.originColors}
-                zoom={zoom}
-                nmax={
-                  runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)
-                }
-                settings={activeSettings}
-              />
+            <div className={compact && isSetup ? "frame-info hidden" : "frame-info"}>
+              <Fold
+                folded={compact}
+                className={compact ? "legend-fold" : undefined}
+                summary="Legend"
+              >
+                <Legend
+                  mode={mode}
+                  velocityMap={!!playback.velocityMap}
+                  allLight={!!playback.allLight}
+                  originColors={!!playback.originColors}
+                  zoom={zoom}
+                  nmax={
+                    runInfo?.nmax ?? (mode === "atomic" ? maxLevelFor(settings.numberOfNuclei) : 0)
+                  }
+                  settings={activeSettings}
+                />
+              </Fold>
               {statusLine}
-              {!isSetup && mode === "galaxy" && stats.charts?.curve && (
-                <p className="hint events">
-                  {stats.charts.particles.toLocaleString()} particles (stars and gas), each ≈{" "}
-                  {formatSolarMasses((activeSettings.discMass * 1e10) / stats.charts.particles)} ·
-                  dark matter {stats.darkMatter ? "on" : "off"}
-                  {stats.charts.outside > 0 &&
-                    ` · ${stats.charts.outside.toLocaleString()} beyond the view`}
-                </p>
-              )}
-              {!isSetup && mode === "rings" && stats.charts?.shares && (
-                <p className="hint events">
-                  Biggest body {(100 * stats.charts.shares.biggest).toFixed(0)}% · other moonlets{" "}
-                  {(100 * stats.charts.shares.moonlets).toFixed(0)}% ({stats.charts.moonlets}) ·
-                  ring {(100 * stats.charts.shares.ring).toFixed(0)}%
-                  {stats.charts.shares.escaped > 0.005 &&
-                    ` · escaping ${(100 * stats.charts.shares.escaped).toFixed(0)}%`}{" "}
-                  · fell on the planet {(100 * stats.charts.shares.planet).toFixed(0)}% of the
-                  grains
-                </p>
-              )}
-              {!isSetup && mode === "tidal" && stats.charts?.stars > 0 && (
-                <p className="hint events">
-                  {stats.charts.stars.toLocaleString()} tracer stars · in tails and bridges{" "}
-                  {(100 * stats.charts.tails).toFixed(0)}%
-                  {stats.charts.captured > 0 &&
-                    ` · captured by the other galaxy ${(100 * stats.charts.captured).toFixed(0)}%`}
-                </p>
-              )}
-              {!isSetup && mode === "gravity" && stats.charts && (
-                <p className="hint events">
-                  Stars {stats.charts.stars.toLocaleString()}
-                  {stats.charts.outside > 0 &&
-                    ` (${stats.charts.outside.toLocaleString()} beyond the view)`}{" "}
-                  · mergers {stats.events.merger.toLocaleString()} · collision heat{" "}
-                  {(stats.heatFraction * 100).toFixed(1)}% of the initial energy
-                </p>
-              )}
-              {!isSetup && mode === "atomic" && stats.events && (
-                <p className="hint events">
-                  Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
-                  {stats.events.deexcitation.toLocaleString()} · ionizations{" "}
-                  {stats.events.ionization.toLocaleString()}
-                  {(stats.events.fieldIonization > 0 || stats.events.photoionization > 0) &&
-                    ` (${[
-                      stats.events.fieldIonization > 0 &&
-                        `${stats.events.fieldIonization.toLocaleString()} by the field`,
-                      stats.events.photoionization > 0 &&
-                        `${stats.events.photoionization.toLocaleString()} by light`,
-                    ]
-                      .filter(Boolean)
-                      .join(", ")})`}{" "}
-                  · recombinations {stats.events.recombination.toLocaleString()}
-                  {stats.events.radiativeRecombination > 0 &&
-                    ` (${stats.events.radiativeRecombination.toLocaleString()} giving light)`}
-                  {radiationOn &&
-                    ` · photons ${stats.events.emission.toLocaleString()}, absorbed again ${(stats.events.absorption ?? 0).toLocaleString()}, stimulated ${(stats.events.stimulated ?? 0).toLocaleString()}`}
-                  {stats.events.wallLight > 0 &&
-                    ` · walls’ light absorbed ${stats.events.wallLight.toLocaleString()}`}
-                </p>
-              )}
+              <Fold
+                folded={compact}
+                className={compact ? "events-fold" : undefined}
+                summary="Events"
+              >
+                {!isSetup && mode === "galaxy" && stats.charts?.curve && (
+                  <p className="hint events">
+                    {stats.charts.particles.toLocaleString()} particles (stars and gas), each ≈{" "}
+                    {formatSolarMasses((activeSettings.discMass * 1e10) / stats.charts.particles)} ·
+                    dark matter {stats.darkMatter ? "on" : "off"}
+                    {stats.charts.outside > 0 &&
+                      ` · ${stats.charts.outside.toLocaleString()} beyond the view`}
+                  </p>
+                )}
+                {!isSetup && mode === "rings" && stats.charts?.shares && (
+                  <p className="hint events">
+                    Biggest body {(100 * stats.charts.shares.biggest).toFixed(0)}% · other moonlets{" "}
+                    {(100 * stats.charts.shares.moonlets).toFixed(0)}% ({stats.charts.moonlets}) ·
+                    ring {(100 * stats.charts.shares.ring).toFixed(0)}%
+                    {stats.charts.shares.escaped > 0.005 &&
+                      ` · escaping ${(100 * stats.charts.shares.escaped).toFixed(0)}%`}{" "}
+                    · fell on the planet {(100 * stats.charts.shares.planet).toFixed(0)}% of the
+                    grains
+                  </p>
+                )}
+                {!isSetup && mode === "tidal" && stats.charts?.stars > 0 && (
+                  <p className="hint events">
+                    {stats.charts.stars.toLocaleString()} tracer stars · in tails and bridges{" "}
+                    {(100 * stats.charts.tails).toFixed(0)}%
+                    {stats.charts.captured > 0 &&
+                      ` · captured by the other galaxy ${(100 * stats.charts.captured).toFixed(0)}%`}
+                  </p>
+                )}
+                {!isSetup && mode === "gravity" && stats.charts && (
+                  <p className="hint events">
+                    Stars {stats.charts.stars.toLocaleString()}
+                    {stats.charts.outside > 0 &&
+                      ` (${stats.charts.outside.toLocaleString()} beyond the view)`}{" "}
+                    · mergers {stats.events.merger.toLocaleString()} · collision heat{" "}
+                    {(stats.heatFraction * 100).toFixed(1)}% of the initial energy
+                  </p>
+                )}
+                {!isSetup && mode === "atomic" && stats.events && (
+                  <p className="hint events">
+                    Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
+                    {stats.events.deexcitation.toLocaleString()} · ionizations{" "}
+                    {stats.events.ionization.toLocaleString()}
+                    {(stats.events.fieldIonization > 0 || stats.events.photoionization > 0) &&
+                      ` (${[
+                        stats.events.fieldIonization > 0 &&
+                          `${stats.events.fieldIonization.toLocaleString()} by the field`,
+                        stats.events.photoionization > 0 &&
+                          `${stats.events.photoionization.toLocaleString()} by light`,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")})`}{" "}
+                    · recombinations {stats.events.recombination.toLocaleString()}
+                    {stats.events.radiativeRecombination > 0 &&
+                      ` (${stats.events.radiativeRecombination.toLocaleString()} giving light)`}
+                    {radiationOn &&
+                      ` · photons ${stats.events.emission.toLocaleString()}, absorbed again ${(stats.events.absorption ?? 0).toLocaleString()}, stimulated ${(stats.events.stimulated ?? 0).toLocaleString()}`}
+                    {stats.events.wallLight > 0 &&
+                      ` · walls’ light absorbed ${stats.events.wallLight.toLocaleString()}`}
+                  </p>
+                )}
+              </Fold>
             </div>
           </div>
         </div>
@@ -1262,6 +1388,7 @@ export default function Simulation() {
             radiationOn={radiationOn}
             lightFelt={stats.light === "felt"}
             running={!isSetup}
+            compact={compact}
           />
         </aside>
       )}
@@ -1609,6 +1736,27 @@ function SetupGroup({ mode, group, settings, update, updateNested, selectedTypes
 }
 
 // The strip of starting-condition chips above the frame.
+// Content that starts folded on a phone: a <details> with its summary
+// there; elsewhere as it is (in a <div> with the summary on top when it has
+// a class, or just the content).
+function Fold({ folded, className, summary, children }) {
+  if (folded) {
+    return (
+      <details className={className ? `fold ${className}` : "fold"}>
+        <summary>{summary}</summary>
+        {children}
+      </details>
+    );
+  }
+  if (!className) return children;
+  return (
+    <div className={className}>
+      {summary}
+      {children}
+    </div>
+  );
+}
+
 function StartBar({
   mode,
   settings,
@@ -1618,6 +1766,7 @@ function StartBar({
   locked,
   aboutOpen,
   onAbout,
+  stacked = false,
 }) {
   const [open, setOpen] = useState(null); // { key, left }
   const barRef = useRef(null);
@@ -1630,18 +1779,39 @@ function StartBar({
     const onKey = (e) => {
       if (e.key === "Escape") setOpen(null);
     };
-    document.addEventListener("pointerdown", onDown);
+    // Stacked (a phone), closing on touch-down would move the rows below
+    // before the tap lands on one of them: close on the click instead.
+    const type = stacked ? "click" : "pointerdown";
+    document.addEventListener(type, onDown);
     document.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener(type, onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [shown]);
+  }, [shown, stacked]);
   const groups = (SETUP_GROUPS[mode] || []).filter((g) => !g.show || g.show(settings));
   const current = shown && groups.find((g) => g.key === shown.key);
   // On a phone the panel opens below the buttons: bring it into view.
   const panelRef = useRef(null);
   const shownKey = shown?.key;
+  const panel = current ? (
+    <StartPanel
+      panelRef={panelRef}
+      current={current}
+      shown={shown}
+      stacked={stacked}
+      onClose={() => setOpen(null)}
+    >
+      <SetupGroup
+        mode={mode}
+        group={current.key}
+        settings={settings}
+        update={update}
+        updateNested={updateNested}
+        selectedTypes={selectedTypes}
+      />
+    </StartPanel>
+  ) : null;
   useEffect(() => {
     if (shownKey && window.matchMedia(PHONE_QUERY).matches) {
       panelRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -1654,39 +1824,90 @@ function StartBar({
       role="group"
       aria-label="Starting conditions"
     >
-      <span
-        className="start-label"
-        title={
-          locked
-            ? "The run’s initial conditions: locked while it goes on. Press New setup to change them."
-            : "The run’s initial conditions: set them, then press Start."
-        }
-      >
-        Starting conditions
-        {locked && <span className="start-lock">🔒︎ Locked while running</span>}
-      </span>
-      <div className="start-chips">
-        {groups.map((g) => (
-          <button
-            key={g.key}
-            type="button"
-            className={shown?.key === g.key ? "start-chip active" : "start-chip"}
-            disabled={locked}
-            aria-expanded={shown?.key === g.key}
-            aria-label={`${g.label}: ${g.summary(settings)}`}
+      {stacked && locked ? (
+        <details className="start-fold fold">
+          <summary className="start-label">
+            Starting conditions
+            <span className="start-lock">🔒︎ Locked while running</span>
+          </summary>
+          <div className="start-chips">
+            {groups.map((g) => (
+              <Fragment key={g.key}>
+                <button
+                  type="button"
+                  className={shown?.key === g.key ? "start-chip active" : "start-chip"}
+                  disabled={locked}
+                  aria-expanded={shown?.key === g.key}
+                  aria-label={`${g.label}: ${g.summary(settings)}`}
+                  title={
+                    locked
+                      ? `${g.label}: locked while the run goes on (New setup to change)`
+                      : g.label
+                  }
+                  onClick={(e) => {
+                    const top = e.currentTarget.offsetTop;
+                    setOpen((o) => (o?.key === g.key ? null : { key: g.key, top }));
+                  }}
+                >
+                  <span className="start-name">{g.label}</span>
+                  <span className="start-value">{g.summary(settings)}</span>
+                  {stacked && !locked && (
+                    <span className="start-caret" aria-hidden="true">
+                      {shown?.key === g.key ? "▾" : "▸"}
+                    </span>
+                  )}
+                </button>
+                {stacked && current?.key === g.key && panel}
+              </Fragment>
+            ))}
+          </div>
+        </details>
+      ) : (
+        <>
+          <span
+            className="start-label"
             title={
-              locked ? `${g.label}: locked while the run goes on (New setup to change)` : g.label
+              locked
+                ? "The run’s initial conditions: locked while it goes on. Press New setup to change them."
+                : "The run’s initial conditions: set them, then press Start."
             }
-            onClick={(e) => {
-              const top = e.currentTarget.offsetTop;
-              setOpen((o) => (o?.key === g.key ? null : { key: g.key, top }));
-            }}
           >
-            <span className="start-name">{g.label}</span>
-            <span className="start-value">{g.summary(settings)}</span>
-          </button>
-        ))}
-      </div>
+            Starting conditions
+            {locked && <span className="start-lock">🔒︎ Locked while running</span>}
+          </span>
+          <div className="start-chips">
+            {groups.map((g) => (
+              <Fragment key={g.key}>
+                <button
+                  type="button"
+                  className={shown?.key === g.key ? "start-chip active" : "start-chip"}
+                  disabled={locked}
+                  aria-expanded={shown?.key === g.key}
+                  aria-label={`${g.label}: ${g.summary(settings)}`}
+                  title={
+                    locked
+                      ? `${g.label}: locked while the run goes on (New setup to change)`
+                      : g.label
+                  }
+                  onClick={(e) => {
+                    const top = e.currentTarget.offsetTop;
+                    setOpen((o) => (o?.key === g.key ? null : { key: g.key, top }));
+                  }}
+                >
+                  <span className="start-name">{g.label}</span>
+                  <span className="start-value">{g.summary(settings)}</span>
+                  {stacked && !locked && (
+                    <span className="start-caret" aria-hidden="true">
+                      {shown?.key === g.key ? "▾" : "▸"}
+                    </span>
+                  )}
+                </button>
+                {stacked && current?.key === g.key && panel}
+              </Fragment>
+            ))}
+          </div>
+        </>
+      )}
       <button
         type="button"
         className={aboutOpen ? "about-btn active" : "about-btn"}
@@ -1700,35 +1921,35 @@ function StartBar({
         </span>{" "}
         About this model
       </button>
-      {current && (
-        <div
-          ref={panelRef}
-          className="start-panel"
-          role="dialog"
-          aria-label={current.label}
-          style={{ "--top": `${shown.top}px` }}
-        >
-          <div className="dock-head">
-            <span className="dock-title">{current.label}</span>
-            <button
-              type="button"
-              className="dock-close"
-              onClick={() => setOpen(null)}
-              aria-label={`Close ${current.label}`}
-            >
-              ×
-            </button>
-          </div>
-          <SetupGroup
-            mode={mode}
-            group={current.key}
-            settings={settings}
-            update={update}
-            updateNested={updateNested}
-            selectedTypes={selectedTypes}
-          />
+      {!stacked && panel}
+    </div>
+  );
+}
+
+function StartPanel({ panelRef, current, shown, stacked, onClose, children }) {
+  return (
+    <div
+      ref={panelRef}
+      className="start-panel"
+      role="dialog"
+      aria-label={current.label}
+      style={{ "--top": `${shown.top}px` }}
+    >
+      {/* Stacked, its row above is the title. */}
+      {!stacked && (
+        <div className="dock-head">
+          <span className="dock-title">{current.label}</span>
+          <button
+            type="button"
+            className="dock-close"
+            onClick={onClose}
+            aria-label={`Close ${current.label}`}
+          >
+            ×
+          </button>
         </div>
       )}
+      {children}
     </div>
   );
 }
@@ -1969,24 +2190,6 @@ function AtomicSetup({ settings, update, group }) {
     </>
   );
 }
-
-// Hubble's tuning fork, marking the types in use; clicking a type picks it
-// (Galaxy tab: its type; Tidal tails: the first galaxy's type).
-const SHAPE_CODE = { disc: "Sb", spiral: "Sc", barred: "SBb", lenticular: "S0", elliptical: "E3" };
-const CODE_SHAPE = (code) =>
-  code.startsWith("SB")
-    ? "barred"
-    : code.startsWith("E")
-      ? "elliptical"
-      : { S0: "lenticular", Sa: "disc", Sb: "disc", Sc: "spiral" }[code];
-const typeCode = (t) => (t === "E" ? "E3" : t);
-const CODE_TYPE = (code) =>
-  code.startsWith("SB") ? null : code.startsWith("E") ? "E" : code in GALAXY_TYPES ? code : null;
-
-const HUBBLE_CAPTION_GALAXY =
-  "Hubble sorted galaxies from round ellipticals (E0) to flat ones (E6), lenticulars (S0), then spirals with ever smaller bulges and looser arms (Sa → Sc), with or without a bar (SB). The shape doesn't tell the age: it reflects how the galaxy formed and what happened to it since. Click a shape to build it (Sa and Sb: the calm disc; irregulars: try the Tidal tails tab).";
-const HUBBLE_CAPTION_TIDAL =
-  "Blue ring: the first galaxy; orange: the second. Click a shape to give it to the first galaxy. Bars don't form here (the stars don't pull on each other); collisions of disc galaxies tend to leave an elliptical behind.";
 
 function GalaxyFork({ mode, settings, update, canPick, compact = false }) {
   if (mode === "galaxy") {
@@ -3025,13 +3228,27 @@ function FieldDock({
   running,
   inline,
   onChange,
+  onDismiss,
 }) {
-  const [open, setOpen] = useState(true);
+  const [openState, setOpenState] = useState(!inline);
+  // A popover (a phone's Fields button): always open, and closing it closes
+  // the popover.
+  const open = onDismiss ? true : openState;
+  const setOpen = onDismiss
+    ? (v) => {
+        if (!(typeof v === "function" ? v(true) : v)) onDismiss();
+      }
+    : setOpenState;
   const [explain, setExplain] = useState(false);
   const dockRef = useRef(null);
   // Floating over the frame it folds up on a tap outside it. In the page
   // (a phone, not fullscreen) it stays: folding would move what was tapped.
-  useDismiss(open && !inline, dockRef, () => setOpen(false));
+  useDismiss(
+    open && !inline,
+    dockRef,
+    () => setOpen(false),
+    onDismiss ? ".fields-toggle" : undefined,
+  );
   const flat = space !== "3d";
   const frameFs = (AU_TIME_S / atomicTime(1 / massRatio)) * 1e15;
   const { fields } = live;
