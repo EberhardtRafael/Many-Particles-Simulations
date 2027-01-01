@@ -3,7 +3,7 @@
 // Side panel of live ensemble charts. Data comes from the worker
 // (lib/diagnostics.js) a few times per second.
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { SPECIES, temperatureColor } from "../lib/diagnostics";
 import { STAGE_LABELS, msLuminosity, msRadius, temperatureOf, turnoffMass } from "../lib/stellar";
 import {
@@ -16,6 +16,18 @@ import {
   levelDegeneracy,
   toEV,
 } from "../lib/physics";
+
+// On a phone the charts' explanations start folded.
+const Compact = createContext(false);
+function ChartNote({ children }) {
+  if (!useContext(Compact)) return <p className="chart-note">{children}</p>;
+  return (
+    <details className="chart-note fold">
+      <summary>What this shows</summary>
+      <p>{children}</p>
+    </details>
+  );
+}
 
 const RYDBERG_EV = toEV(RY);
 const AXIS = "#8a8a8a";
@@ -760,7 +772,7 @@ function GravityCharts({ charts }) {
               </span>
             </figcaption>
             <HRChart hr={charts.hr} />
-            <p className="chart-note">
+            <ChartNote>
               {charts.stageCounts
                 .map((c, k) => `${c.toLocaleString()} ${STAGE_LABELS[k]}`)
                 .join(" · ")}
@@ -768,7 +780,7 @@ function GravityCharts({ charts }) {
               turn-off creeps down as the cluster ages (that is how real cluster ages are measured).
               Stars above it are merger products (blue stragglers).
               {charts.stellarAge > 13800 && " This is already older than the universe (13.8 Gyr)."}
-            </p>
+            </ChartNote>
           </figure>
         )}
 
@@ -778,10 +790,10 @@ function GravityCharts({ charts }) {
             <span>r½ = {lagrange[1].toFixed(2)} pc</span>
           </figcaption>
           <ProfileChart profile={charts.profile} halfMass={lagrange[1]} />
-          <p className="chart-note">
+          <ChartNote>
             {charts.profile.volume ? "Density" : "Surface density"} around the centre of mass. A
             relaxed cluster has a flat, dense core and a halo that falls off as a power law.
-          </p>
+          </ChartNote>
         </figure>
 
         <figure className="chart">
@@ -789,7 +801,7 @@ function GravityCharts({ charts }) {
             <strong>Core and halo over time</strong>
           </figcaption>
           <HistoryChart history={history} series={LAGRANGE} yLabel="radius (pc), log" log />
-          <p className="chart-note">
+          <ChartNote>
             {LAGRANGE.map((s) => (
               <span key={s.key} className="swatch-label">
                 <span className="swatch" style={{ background: s.color }} />
@@ -799,7 +811,7 @@ function GravityCharts({ charts }) {
             <br />
             Radii holding that share of the mass. The core shrinking while the halo grows is
             gravothermal evolution, which leads towards core collapse.
-          </p>
+          </ChartNote>
         </figure>
 
         <figure className="chart">
@@ -813,10 +825,10 @@ function GravityCharts({ charts }) {
             yLabel="2K/|W|"
             reference={1}
           />
-          <p className="chart-note">
+          <ChartNote>
             Kinetic vs potential energy. It swings while the system collapses and settles at 1
             (dashed) once it has relaxed into equilibrium.
-          </p>
+          </ChartNote>
         </figure>
 
         <figure className="chart">
@@ -827,11 +839,11 @@ function GravityCharts({ charts }) {
             </span>
           </figcaption>
           <RadialPhaseChart phase={charts.phase} />
-          <p className="chart-note">
+          <ChartNote>
             Each dot is a star (heavy ones drawn bigger). During a collapse it winds into spirals
             (phase mixing). Heavy stars gathering near r = 0 is mass segregation: core stars weigh
             more on average.
-          </p>
+          </ChartNote>
         </figure>
       </section>
     </aside>
@@ -967,7 +979,7 @@ function RingCharts({ charts }) {
             yLabel="% of grains"
             xLabel="time (orbits at the Roche limit)"
           />
-          <p className="chart-note">
+          <ChartNote>
             {RING_SERIES.map((s) => (
               <span key={s.key} className="swatch-label">
                 <span className="swatch" style={{ background: s.color }} />
@@ -976,7 +988,7 @@ function RingCharts({ charts }) {
             ))}
             <br />A moon torn apart moves its grains from “biggest body” to “ring”; ring grains
             clumping outside the Roche limit move into “moonlets”.
-          </p>
+          </ChartNote>
         </figure>
         <figure className="chart">
           <figcaption>
@@ -989,20 +1001,20 @@ function RingCharts({ charts }) {
             roche={charts.roche}
             rocheRigid={charts.rocheRigid}
           />
-          <p className="chart-note">
+          <ChartNote>
             How crowded the grains are at each distance (the shaded band is the planet; dashed, the
             Roche limits for a fluid moon, red, and a rigid one, orange). Real rings end near their
             Roche limit: Saturn’s main rings stop at 2.3 Saturn radii, and its small moons start
             right there.
-          </p>
+          </ChartNote>
         </figure>
         {charts.lagrange && (
-          <p className="chart-note">
+          <ChartNote>
             The coloured dots around the biggest body are its Lagrange points with the planet: L1
             and L2 (red, either side of it) are where grains spill out when it is torn; L4 and L5
             (green, 60° ahead and behind on its orbit) are stable, where co-orbiting grains or moons
             can stay for good.
-          </p>
+          </ChartNote>
         )}
       </section>
     </aside>
@@ -1032,10 +1044,10 @@ function TidalCharts({ charts }) {
             yLabel="kpc"
             xLabel="time (Gyr)"
           />
-          <p className="chart-note">
+          <ChartNote>
             Each dip is a close pass. With halo friction every swing is shorter, until the two
             centres settle into one: a merger.
-          </p>
+          </ChartNote>
         </figure>
         {charts.gas && (
           <figure className="chart">
@@ -1049,10 +1061,10 @@ function TidalCharts({ charts }) {
               yLabel="M☉ per year"
               xLabel="time (Gyr)"
             />
-            <p className="chart-note">
+            <ChartNote>
               Watch it jump at each close pass: the encounter squeezes the gas (the Milky Way today
               makes about 1–2 M☉ of stars a year).
-            </p>
+            </ChartNote>
           </figure>
         )}
         <figure className="chart">
@@ -1069,7 +1081,7 @@ function TidalCharts({ charts }) {
             yLabel="% of stars"
             xLabel="time (Gyr)"
           />
-          <p className="chart-note">
+          <ChartNote>
             <span className="swatch-label">
               <span className="swatch" style={{ background: "#64d2ff" }} />
               in tails and bridges (beyond 1.5 disc radii)
@@ -1081,7 +1093,7 @@ function TidalCharts({ charts }) {
             <br />
             Tides stretch a disc along the line to the other galaxy: the near side is pulled harder
             than the centre, the far side less, so stars stream out on both sides.
-          </p>
+          </ChartNote>
         </figure>
       </section>
     </aside>
@@ -1106,7 +1118,7 @@ function GalaxyCharts({ charts }) {
             <strong>Rotation curve</strong>
           </figcaption>
           <RotationCurveChart curve={curve} darkMatter={darkMatter} />
-          <p className="chart-note">
+          <ChartNote>
             {CURVES.filter((c) => darkMatter || (c.key !== "dark" && c.key !== "total")).map(
               (c) => (
                 <span key={c.key} className="swatch-label">
@@ -1121,7 +1133,7 @@ function GalaxyCharts({ charts }) {
               : charts.builtWithDarkMatter
                 ? "The dark matter is gone, but the stars still move at the speeds it set: far too fast for the visible mass alone (blue) to hold, so the disc flies apart."
                 : "Without dark matter the speeds fall with distance, as the visible mass predicts. Real galaxies don't do that: their curves stay flat, which is how dark matter was found."}
-          </p>
+          </ChartNote>
         </figure>
         {charts.history?.length > 1 && (
           <figure className="chart">
@@ -1135,10 +1147,10 @@ function GalaxyCharts({ charts }) {
               yLabel="M☉ per year"
               xLabel="time (Gyr)"
             />
-            <p className="chart-note">
+            <ChartNote>
               How much gas turns into stars each year (the Milky Way today: about 1–2 M☉/yr). Bursts
               follow gas gathering in the disc; supernova feedback slows them down.
-            </p>
+            </ChartNote>
           </figure>
         )}
 
@@ -1158,12 +1170,12 @@ function GalaxyCharts({ charts }) {
               xLabel="time (Gyr)"
               log
             />
-            <p className="chart-note">
+            <ChartNote>
               The black hole shines as it swallows gas: {charts.blackHole.rate.toFixed(2)} M☉/yr
               now, {formatMass(Math.max(1, charts.blackHole.swallowed))} M☉ so far. At its peak it
               can outshine all the galaxy’s stars (the Milky Way: ~2×10¹⁰ L☉). Its heat pushes gas
               away, so it flickers and slows star formation around it.
-            </p>
+            </ChartNote>
           </figure>
         )}
 
@@ -1195,17 +1207,25 @@ function GalaxyCharts({ charts }) {
               <span>{Math.round((100 * budget.dark) / total)}%</span>
             </div>
           </div>
-          <p className="chart-note">
+          <ChartNote>
             Most of a galaxy’s mass is dark: it is detected only through its pull on what we can
             see.
-          </p>
+          </ChartNote>
         </figure>
       </section>
     </aside>
   );
 }
 
-export default function Charts({ mode, charts, radiationOn, lightFelt, running }) {
+export default function Charts({ compact = false, ...props }) {
+  return (
+    <Compact.Provider value={compact}>
+      <ChartsFor {...props} />
+    </Compact.Provider>
+  );
+}
+
+function ChartsFor({ mode, charts, radiationOn, lightFelt, running }) {
   if (mode === "gravity") return <GravityCharts charts={charts} />;
   if (mode === "galaxy") return <GalaxyCharts charts={charts} />;
   if (mode === "tidal") return <TidalCharts charts={charts} />;
@@ -1265,22 +1285,22 @@ function SpeciesCharts({ mode, charts, radiationOn, lightFelt, running }) {
             {data && <span>kinetic kT = {formatTemperature(data.kT)}</span>}
           </figcaption>
           <EnergyChart data={data} color={current?.color} dims={charts.dims} />
-          <p className="chart-note">
+          <ChartNote>
             Bars: measured. Dashed: Maxwell–Boltzmann at the measured temperature
             {charts.dims === 3
               ? " (in 3D: rising as √E, then falling off exponentially)."
               : " (in 2D, a straight line on this log scale)."}{" "}
             The kinetic temperature is a true temperature only in equilibrium: when the bars follow
             the dashed curve and the species agree.
-          </p>
+          </ChartNote>
           {present.length > 1 && (
-            <p className="chart-note">
+            <ChartNote>
               Temperatures:{" "}
               {present
                 .map((s) => `${s.label.toLowerCase()} ${charts.species[s.key].kT.toFixed(2)}`)
                 .join(" · ")}{" "}
               eV {running ? "(equipartition: they should converge)" : ""}
-            </p>
+            </ChartNote>
           )}
         </figure>
 
@@ -1306,11 +1326,11 @@ function SpeciesCharts({ mode, charts, radiationOn, lightFelt, running }) {
               </span>
             </figcaption>
             <LevelsChart levels={charts.levels} ions={charts.ions} kT={charts.kT} />
-            <p className="chart-note">
+            <ChartNote>
               Bars: share of atoms in each level. White ticks: Boltzmann, 2n²·e^(−Eₙ/kT), at the
               measured temperature. Saha: the ionized share a gas in equilibrium would have at that
               temperature and this box&apos;s density.
-            </p>
+            </ChartNote>
           </figure>
         )}
 
@@ -1321,12 +1341,12 @@ function SpeciesCharts({ mode, charts, radiationOn, lightFelt, running }) {
               <span>white light through the gas</span>
             </figcaption>
             <SpectrometerChart spectrometer={charts.spectrometer} />
-            <p className="chart-note">
+            <ChartNote>
               The share of the lamp’s light that comes out of the far side, at each energy. Dark
               gaps: atoms taking light at their lines (Lyman from n = 1, Balmer only from atoms in n
               = 2). Above an edge, atoms in that level are ionized. Light the atoms re-emit goes
               every way and isn’t counted.
-            </p>
+            </ChartNote>
           </figure>
         )}
 
@@ -1337,11 +1357,11 @@ function SpeciesCharts({ mode, charts, radiationOn, lightFelt, running }) {
               <span>{charts.pairs.bound.toLocaleString()} pairs</span>
             </figcaption>
             <PairsChart pairs={charts.pairs} />
-            <p className="chart-note">
+            <ChartNote>
               Classical “atoms” take any binding energy, all the way to the limit set by the
               particle size ε ({(-charts.pairs.minEV).toFixed(1)} eV now). Dashed: the only values
               Bohr allows.
-            </p>
+            </ChartNote>
           </figure>
         )}
 
@@ -1352,11 +1372,11 @@ function SpeciesCharts({ mode, charts, radiationOn, lightFelt, running }) {
               <span>±{charts.shiftRangeEV.toPrecision(2)} eV</span>
             </figcaption>
             <ShiftChart shifts={charts.shifts} range={charts.shiftRangeEV} />
-            <p className="chart-note">
+            <ChartNote>
               Every photon’s energy minus its unshifted Bohr line. A magnetic field alone splits
               each line into three (the normal Zeeman effect, 0 and ±μ_B·B); an electric field
               spreads it symmetrically (the linear Stark effect). Restarts when the fields change.
-            </p>
+            </ChartNote>
           </figure>
         )}
 
@@ -1378,13 +1398,13 @@ function SpeciesCharts({ mode, charts, radiationOn, lightFelt, running }) {
                 spectrum={charts.spectrum}
                 yLabel={lightFelt ? "energy into the walls" : "energy emitted"}
               />
-              <p className="chart-note">
+              <ChartNote>
                 {mode === "atomic"
                   ? "Bohr atoms emit only at the differences between levels: sharp lines."
                   : lightFelt
                     ? "The light that reaches the walls, split by frequency from the field measured at about 160 points just inside them (every half window of about 10 frames), less the light leaving them: the charges’ light, a source’s, and below the axis what hot walls give off. Near fields that don’t travel add nothing. Its total follows the walls’ absorption on average; the field the walls warm inside themselves isn’t counted."
                     : "Classical charges radiate the spectrum of their own motion (the Fourier transform of their acceleration): a continuum, peaked for an orbit and broad for a collision."}
-              </p>
+              </ChartNote>
             </>
           ) : (
             <p className="hint">

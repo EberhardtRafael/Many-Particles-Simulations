@@ -721,8 +721,8 @@ fieldset:disabled {
   }
 
   .app {
-    /* Room for the bottom bar and the peeking setup handle. */
-    padding-bottom: calc(var(--bottombar) + 30px);
+    /* Room for the bottom bar. */
+    padding-bottom: var(--bottombar);
   }
 
   .stage .controls {
@@ -840,8 +840,9 @@ fieldset:disabled {
     font-weight: 600;
   }
 
-  /* Setup drawer becomes a bottom sheet above the bar. Closed, only its
-     handle (30px) peeks out; it can be dragged up or down by the handle. */
+  /* About becomes a bottom sheet above the bar, opened from the bar's About
+     button. Closed, nothing of it shows; open, it closes with its ×, a tap
+     outside it, or a swipe down on its handle. */
   .drawer.left {
     top: auto;
     left: 0;
@@ -854,8 +855,7 @@ fieldset:disabled {
     border-top: 1px solid #333;
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.5);
-    visibility: visible;
-    transform: translateY(calc(100% - 30px));
+    transform: translateY(calc(100% + var(--bottombar)));
   }
 
   .drawer.left.open {
@@ -1596,14 +1596,6 @@ fieldset:disabled {
     max-height: none;
     margin-top: 8px;
   }
-
-  /* With the dock below the frame, the intro card follows it there too
-     instead of covering it. */
-  .app:not(.maximized) .canvas-holder:has(.field-dock) .intro-card {
-    position: static;
-    transform: none;
-    margin-top: 8px;
-  }
 }
 
 /* ---- playback panel: on the frame (top right, under the view buttons),
@@ -1909,12 +1901,6 @@ fieldset:disabled {
   line-height: 1.5;
 }
 
-@media (max-width: 700px) and (orientation: portrait) {
-  .drawer.left .drawer-close {
-    display: none;
-  }
-}
-
 /* Keep the charts' heading clear of the drawer's close button. */
 .drawer.right .panel > .chart-header:first-child,
 .drawer.right .panel > h2:first-child {
@@ -1929,4 +1915,197 @@ fieldset:disabled {
   bottom: 0;
   z-index: 9;
   width: 24px;
+}
+
+/* ---- phones held upright: one column under the frame, in this order: the
+   canvas, its legend and stats (one line each), the starting conditions,
+   the live controls, the intro. What explains starts folded (<details>). */
+@media (max-width: 700px) and (orientation: portrait) {
+  .app:not(.maximized) .frame {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app:not(.maximized) .frame > .canvas-slot {
+    order: 0;
+  }
+
+  .app:not(.maximized) .frame > .frame-info {
+    order: 1;
+  }
+
+  .phone-setup {
+    margin-bottom: 8px;
+  }
+
+  /* Before Start the intro card sits over the frame's bottom edge; after
+     Start the legend and stats take its place there: one or the other. */
+  .app:not(.maximized) .frame > .frame-info {
+    position: absolute;
+    left: 1px;
+    right: 1px;
+    top: calc(var(--stage) * 3 / 4 - 1px);
+    transform: translateY(-100%);
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    padding: 12px 8px 4px;
+    background: linear-gradient(to top, rgba(0, 0, 0, 0.66), rgba(0, 0, 0, 0));
+    text-shadow: 0 1px 2px #000;
+    pointer-events: none;
+  }
+
+  .app:not(.maximized) .frame > .frame-info details,
+  .app:not(.maximized) .frame > .frame-info [title] {
+    pointer-events: auto;
+  }
+
+  .app:not(.maximized) .frame > .frame-info.hidden {
+    display: none;
+  }
+
+  /* While a run goes on the locked starting conditions fold into one row. */
+  .start-fold > summary.start-label {
+    flex-direction: row;
+    padding: 9px 12px;
+    border: 1px solid #333;
+    border-radius: 8px;
+  }
+
+  .start-fold[open] > summary.start-label {
+    margin-bottom: 4px;
+  }
+
+  .app:not(.maximized) .frame-info .stats {
+    font-size: 0.72rem;
+    gap: 2px 10px;
+  }
+
+  /* The starting conditions: a column of rows, each opening right under it. */
+  .app:not(.maximized) .phone-setup .start-chips {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .app:not(.maximized) .phone-setup .start-chip {
+    flex-direction: row;
+    align-items: baseline;
+    width: 100%;
+    gap: 10px;
+    padding: 9px 12px;
+  }
+
+  .app:not(.maximized) .phone-setup .start-name {
+    font-size: 0.85rem;
+    color: #cfcfcf;
+  }
+
+  .app:not(.maximized) .phone-setup .start-value {
+    margin-left: auto;
+    color: #9a9a9a;
+  }
+
+  .app:not(.maximized) .phone-setup .start-caret {
+    color: #9a9a9a;
+  }
+
+  .app:not(.maximized) .phone-setup .start-panel {
+    margin: 0 0 4px;
+  }
+
+  .app:not(.maximized) .phone-setup > .field-dock {
+    margin-top: 4px;
+  }
+}
+
+details.fold > summary {
+  cursor: pointer;
+  list-style: none;
+  color: var(--muted, #9aa0a6);
+  font-size: 0.78rem;
+}
+
+details.fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.fold > summary::after {
+  content: " ▸";
+}
+
+details.fold[open] > summary::after {
+  content: " ▾";
+}
+
+details.fold[open] > summary {
+  margin-bottom: 4px;
+}
+
+details.chart-note.fold > p {
+  margin: 0;
+}
+
+.intro-card.fold > summary {
+  color: inherit;
+}
+
+.intro-card.fold > summary strong {
+  display: inline;
+  margin: 0;
+}
+
+/* No events yet: no fold for them. */
+details.events-fold:not(:has(p)) {
+  display: none;
+}
+
+/* While a finger holds the frame's right half: the doubled speed. */
+.hold-badge {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+/* ---- phones while a run plays: only the simulation. The locked starting
+   conditions, the frame's strip and its top controls fade a few seconds
+   after the last tap; a tap (which also pauses) brings them back, and they
+   stay while paused. */
+.app.compact .phone-setup,
+.app.compact .frame-info,
+.app.compact .view-controls {
+  transition: opacity 0.4s ease;
+}
+
+.app.compact.chrome-hidden .phone-setup,
+.app.compact.chrome-hidden .frame-info,
+.app.compact.chrome-hidden .view-controls {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A phone's Fields (or Walls) panel: over the frame, under its top
+   controls, see-through like the other controls on the frame. */
+.dock-pop {
+  position: absolute;
+  top: 48px;
+  left: 6px;
+  right: 6px;
+  z-index: 3;
+  max-height: calc(var(--stage) * 3 / 4 - 56px);
+  overflow-y: auto;
+  border-radius: 8px;
+}
+
+.app:not(.maximized) .dock-pop > .field-dock {
+  margin-top: 0;
 }

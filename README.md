@@ -403,7 +403,7 @@ energy Eₙ = −13.6 eV / n² and radius rₙ = n²·a₀.
 ## External fields and the charges' own magnetism (atom tabs)
 
 The fields are not part of the starting conditions: they sit in a panel on the
-frame (below it on a phone), together with the charges' own magnetism,
+frame (on a phone, behind a Fields button in the frame's top controls), together with the charges' own magnetism,
 radiation (off, or c at its real value or divided by 10, 30 or 100; c ÷ 30 by
 default), the walls' temperature and, in Classical particles, the switch for
 drawing the light. Every change acts at once, before Start or in the middle of
@@ -522,8 +522,8 @@ energy ledger.
 
 Drag the frame to move around (in 3D: to rotate, with x right, y down and z
 into the screen at the start; shift-drag or two fingers pan), zoom with the
-wheel, a pinch or the − / + buttons, and ⌖ (or a double-click) recentres on the
-centre of mass. ⤢ fills the screen with the simulation; the charts then float
+wheel, a pinch or the − / + buttons, and ⌖ recentres on the system's centre of
+mass. ⤢ (or a double-click on the frame) fills the screen with the simulation; the charts then float
 over it, nearly transparent, and the controls hide after a few seconds until
 you tap the screen or move the mouse.
 
@@ -543,7 +543,7 @@ open on demand close when you click outside them or press Esc.
 
 The legend, the stats line (frames, FPS, energy error and so on) and the
 tab's event counts sit in a see-through strip along the frame's bottom edge,
-so the frame gets that height too; on a phone they sit below the frame.
+so the frame gets that height too.
 
 The charts slide in from the right when a run starts or resumes, stay until you
 close them with their ×, and come back when the pointer reaches the right edge
@@ -558,14 +558,21 @@ control that is already on, or switching it off, shows none.
 On computer screens the whole page is drawn at 80% of its size, as a browser
 zoom of 80% would; phones keep the full size.
 
-On a phone held upright, zoom, ⌖ and the playback button sit inside the
-frame's corner. The field panel (which stays open until you fold it), a
-compact legend and the stats follow below the frame, then the starting
-conditions in a row that scrolls sideways, each opening its panel right under
-the row, then the charts. Pause, Step, Restart and New are in a bar at the
-bottom, and "About this model" is a sheet you drag up by its handle.
-Fullscreen fills the whole screen, with the world fitted to its width and
-centred, so the view can be dragged anywhere on it; the charts become a
+On a phone held upright, a tab opens showing only its preview with the intro
+card over it. The starting conditions sit above the frame as a column of rows,
+all closed, each opening its panel right under it. The field panel opens from a
+Fields button among the frame's top controls (zoom, ⌖, playback and the tab's
+own switches) and closes when you tap outside it. Once a run starts the intro
+card gives way to a strip over the frame's bottom edge with the stats, the
+legend and the event counts folded; the starting conditions fold into one
+locked row, and the charts' explanations into "What this shows". While a run
+plays, everything but the simulation fades after a few seconds and comes back
+when you tap. A tap on the frame pauses or resumes, a double tap toggles
+fullscreen, and holding a finger on the frame's right half plays at twice the
+speed until you lift it. Pause, Step, Restart and New are in a bar at the
+bottom, and "About this model" is a sheet that opens from it and closes with
+its ×. Fullscreen fills the whole screen, with the world fitted to its width
+and centred, so the view can be dragged anywhere on it; the charts become a
 drawer from the side, with a Charts button.
 
 ## Numerics and performance
