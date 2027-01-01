@@ -296,18 +296,21 @@ function PairsChart({ pairs }) {
   return <canvas ref={ref} className="chart-canvas" />;
 }
 
-function SpectrumChart({ spectrum }) {
+// Energy per photon-energy bin. Bars below the axis (the felt light's wall
+// spectrum only): light the hot walls sent into the box.
+function SpectrumChart({ spectrum, yLabel = "energy emitted" }) {
   const ref = useCanvas(
     (ctx, w, h) => {
       const { ph, sx } = frame(ctx, w, h, {
         xLabel: "photon energy ħω (eV)",
-        yLabel: "energy emitted",
+        yLabel,
         xTicks: [0, 5, 10, 15, 20, 25, 30],
         xMax: SPECTRUM_MAX_EV,
       });
       const bins = SPECTRUM_BINS;
       const values = Array.from(spectrum.slice(0, bins));
-      const top = Math.max(...values);
+      const top = Math.max(0, ...values);
+      const bottom = Math.min(0, ...values);
       ctx.strokeStyle = GRID;
       ctx.fillStyle = AXIS;
       ctx.textAlign = "center";
@@ -323,8 +326,17 @@ function SpectrumChart({ spectrum }) {
         ctx.setLineDash([]);
         ctx.fillText(line.label, x, row);
       });
-      if (top > 0) {
-        const sy = (v) => PAD.top + ph * (1 - v / (top * 1.15));
+      if (top > 0 || bottom < 0) {
+        const span = 1.15 * (top - bottom);
+        const sy = (v) => PAD.top + ph * ((top * 1.15 - v) / span);
+        const zero = sy(0);
+        if (bottom < 0) {
+          ctx.strokeStyle = AXIS;
+          ctx.beginPath();
+          ctx.moveTo(sx(0), zero + 0.5);
+          ctx.lineTo(sx(SPECTRUM_MAX_EV), zero + 0.5);
+          ctx.stroke();
+        }
         for (let b = 0; b < bins; b++) {
           if (!values[b]) continue;
           // Each bar in the colour of its light (infrared deep red,
@@ -334,11 +346,100 @@ function SpectrumChart({ spectrum }) {
           const x0 = sx((b / bins) * SPECTRUM_MAX_EV);
           const x1 = sx(((b + 1) / bins) * SPECTRUM_MAX_EV);
           const y = sy(values[b]);
-          ctx.fillRect(x0, y, Math.max(1.5, x1 - x0 - 0.5), PAD.top + ph - y);
+          ctx.fillRect(x0, Math.min(y, zero), Math.max(1.5, x1 - x0 - 0.5), Math.abs(zero - y));
         }
       }
     },
     [spectrum],
+  );
+  return <canvas ref={ref} className="chart-canvas" />;
+}
+
+// The spectrometer behind the box: the share of the white beam that comes
+// out, bin by bin, against photon energy on a log scale. Dark lines are the
+// atoms taking light at their lines; the drop above an edge is
+// photoionization. Bins the beam has barely reached aren't drawn.
+const SPECTROMETER_MARKS = [
+  { ev: RYDBERG_EV * (1 / 9 - 1 / 16), label: "Pα", row: 0 },
+  { ev: RYDBERG_EV * (1 / 4 - 1 / 9), label: "Hα", row: 0 },
+  { ev: RYDBERG_EV * (1 / 4 - 1 / 16), label: "Hβ", row: 1 },
+  { ev: RYDBERG_EV / 4, label: "n=2 edge", row: 3 },
+  { ev: RYDBERG_EV * (1 - 1 / 4), label: "Lyα", row: 0 },
+  { ev: RYDBERG_EV * (1 - 1 / 9), label: "Lyβ", row: 1 },
+  { ev: RYDBERG_EV, label: "n=1 edge", row: 3, align: "right" },
+];
+function SpectrometerChart({ spectrometer }) {
+  const ref = useCanvas(
+    (ctx, w, h) => {
+      const { incident, transmitted, minEV, maxEV } = spectrometer;
+      const lo = Math.log10(minEV);
+      const hi = Math.log10(maxEV);
+      const { ph, sx } = frame(ctx, w, h, {
+        xLabel: "photon energy ħω (eV, log scale)",
+        yLabel: "share that gets through",
+        xMin: lo,
+        xMax: hi,
+      });
+      ctx.fillStyle = AXIS;
+      ctx.textAlign = "center";
+      for (const t of [0.5, 1, 2, 5, 10])
+        ctx.fillText(String(t), sx(Math.log10(t)), PAD.top + ph + 12);
+      const sy = (v) => PAD.top + ph * (1 - v / 1.2);
+      ctx.strokeStyle = GRID;
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(PAD.left, sy(1) + 0.5);
+      ctx.lineTo(sx(hi), sy(1) + 0.5);
+      ctx.stroke();
+      SPECTROMETER_MARKS.forEach((m) => {
+        const x = sx(Math.log10(m.ev));
+        const row = PAD.top + 8 + 11 * m.row;
+        ctx.beginPath();
+        ctx.moveTo(x + 0.5, row + 3);
+        ctx.lineTo(x + 0.5, PAD.top + ph);
+        ctx.stroke();
+        ctx.textAlign = m.align ?? "center";
+        ctx.fillText(m.label, m.align === "right" ? x - 2 : x, row);
+        ctx.textAlign = "center";
+      });
+      ctx.setLineDash([]);
+      ctx.fillStyle = AXIS;
+      ctx.textAlign = "right";
+      for (const t of [0, 0.5, 1]) ctx.fillText(String(t), PAD.left - 3, sy(t) + 3);
+      // The transmission as a line, one point per pixel column: what came
+      // out ÷ what went in, summed over the column's bins (a line one bin
+      // wide still shows as a notch).
+      const bins = incident.length;
+      const enough = Math.max(...incident) * 0.02;
+      const columns = new Map();
+      for (let b = 0; b < bins; b++) {
+        if (!(incident[b] > 0)) continue;
+        const col = Math.round(sx(lo + ((hi - lo) * (b + 0.5)) / bins));
+        const ev = minEV * (maxEV / minEV) ** ((b + 0.5) / bins);
+        const c = columns.get(col) ?? { sent: 0, out: 0, ev };
+        c.sent += incident[b];
+        c.out += transmitted[b];
+        columns.set(col, c);
+      }
+      for (const [col, c] of columns) {
+        if (!(c.sent > enough)) columns.delete(col);
+        else c.t = Math.min(1.2, c.out / c.sent);
+      }
+      const points = [...columns.entries()].sort((a, b) => a[0] - b[0]);
+      ctx.lineWidth = 1.5;
+      for (let i = 1; i < points.length; i++) {
+        const [x0, p0] = points[i - 1];
+        const [x1, p1] = points[i];
+        const [r, g, bl] = photonColor(p1.ev);
+        ctx.strokeStyle = `rgb(${Math.round(255 * r)}, ${Math.round(255 * g)}, ${Math.round(255 * bl)})`;
+        ctx.beginPath();
+        ctx.moveTo(x0, sy(p0.t));
+        ctx.lineTo(x1, sy(p1.t));
+        ctx.stroke();
+      }
+      ctx.lineWidth = 1;
+    },
+    [spectrometer],
   );
   return <canvas ref={ref} className="chart-canvas" />;
 }
@@ -1104,15 +1205,23 @@ function GalaxyCharts({ charts }) {
   );
 }
 
-export default function Charts({ mode, charts, radiationOn, running }) {
+export default function Charts({ mode, charts, radiationOn, lightFelt, running }) {
   if (mode === "gravity") return <GravityCharts charts={charts} />;
   if (mode === "galaxy") return <GalaxyCharts charts={charts} />;
   if (mode === "tidal") return <TidalCharts charts={charts} />;
   if (mode === "rings") return <RingCharts charts={charts} />;
-  return <SpeciesCharts mode={mode} charts={charts} radiationOn={radiationOn} running={running} />;
+  return (
+    <SpeciesCharts
+      mode={mode}
+      charts={charts}
+      radiationOn={radiationOn}
+      lightFelt={lightFelt}
+      running={running}
+    />
+  );
 }
 
-function SpeciesCharts({ mode, charts, radiationOn, running }) {
+function SpeciesCharts({ mode, charts, radiationOn, lightFelt, running }) {
   const speciesList = SPECIES[mode];
   const present = speciesList.filter((s) => charts?.species?.[s.key]);
   const [selected, setSelected] = useState(null);
@@ -1193,13 +1302,30 @@ function SpeciesCharts({ mode, charts, radiationOn, running }) {
                   (100 * charts.ions) /
                     Math.max(1, charts.ions + charts.levels.reduce((s, v) => s + v, 0)),
                 )}
-                %
+                %{charts.saha != null && ` · Saha ${(100 * charts.saha).toFixed(0)}%`}
               </span>
             </figcaption>
             <LevelsChart levels={charts.levels} ions={charts.ions} kT={charts.kT} />
             <p className="chart-note">
               Bars: share of atoms in each level. White ticks: Boltzmann, 2n²·e^(−Eₙ/kT), at the
-              measured temperature.
+              measured temperature. Saha: the ionized share a gas in equilibrium would have at that
+              temperature and this box&apos;s density.
+            </p>
+          </figure>
+        )}
+
+        {mode === "atomic" && charts.spectrometer && (
+          <figure className="chart">
+            <figcaption>
+              <strong>Spectrometer</strong>
+              <span>white light through the gas</span>
+            </figcaption>
+            <SpectrometerChart spectrometer={charts.spectrometer} />
+            <p className="chart-note">
+              The share of the lamp’s light that comes out of the far side, at each energy. Dark
+              gaps: atoms taking light at their lines (Lyman from n = 1, Balmer only from atoms in n
+              = 2). Above an edge, atoms in that level are ionized. Light the atoms re-emit goes
+              every way and isn’t counted.
             </p>
           </figure>
         )}
@@ -1236,22 +1362,28 @@ function SpeciesCharts({ mode, charts, radiationOn, running }) {
 
         <figure className="chart">
           <figcaption>
-            <strong>Emitted spectrum</strong>
+            <strong>{lightFelt ? "Light taken by the walls" : "Emitted spectrum"}</strong>
             {radiationOn && (
               <span>
                 {spectrumTotal.toFixed(1)} eV so far
-                {charts.spectrumPending >= 0.05 &&
+                {!lightFelt &&
+                  charts.spectrumPending >= 0.05 &&
                   ` (+${charts.spectrumPending.toFixed(1)} eV being analysed)`}
               </span>
             )}
           </figcaption>
           {radiationOn ? (
             <>
-              <SpectrumChart spectrum={charts.spectrum} />
+              <SpectrumChart
+                spectrum={charts.spectrum}
+                yLabel={lightFelt ? "energy into the walls" : "energy emitted"}
+              />
               <p className="chart-note">
                 {mode === "atomic"
                   ? "Bohr atoms emit only at the differences between levels: sharp lines."
-                  : "Classical charges radiate the spectrum of their own motion (the Fourier transform of their acceleration): a continuum, peaked for an orbit and broad for a collision."}
+                  : lightFelt
+                    ? "The light that reaches the walls, split by frequency from the field measured at about 160 points just inside them (every half window of about 10 frames), less the light leaving them: the charges’ light, a source’s, and below the axis what hot walls give off. Near fields that don’t travel add nothing. Its total follows the walls’ absorption on average; the field the walls warm inside themselves isn’t counted."
+                    : "Classical charges radiate the spectrum of their own motion (the Fourier transform of their acceleration): a continuum, peaked for an orbit and broad for a collision."}
               </p>
             </>
           ) : (

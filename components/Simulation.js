@@ -136,12 +136,19 @@ const DEFAULT_FIELDS = {
 // frame), apart from the initial conditions in Setup: the external fields,
 // the charges' own magnetism, radiation and (Classical particles) whether
 // the light waves are drawn.
+// A light source on the felt light's grid (off until chosen): a plane wave
+// or an antenna, its photon energy (eV), the wave's field (V/m) and its
+// direction (the plane wave's travel, the antenna's axis).
+const DEFAULT_SOURCE = { kind: "off", axis: "x", energy: 2, strength: 1e8 };
 const LIVE_DEFAULTS = {
   fields: DEFAULT_FIELDS,
   magnetism: "off",
   radiation: "c30",
   light: "drawn",
   absorption: 1,
+  source: DEFAULT_SOURCE,
+  // The Bohr tab's white beam from outside: on/off and photons per frame.
+  beam: { on: false, brightness: 100 },
 };
 
 const CLASSICAL_DEFAULTS = {
@@ -224,6 +231,9 @@ const DEFAULT_PLAYBACK = {
   speed: 1,
   starScale: 1,
   velocityMap: false,
+  // Bohr atom: show every photon in false colour (ultraviolet and infrared
+  // too), or only the visible ones as the eye would.
+  allLight: true,
   accuracy: "balanced",
 };
 // Starting playback speed per tab (frames of simulated time per frame shown).
@@ -265,7 +275,8 @@ const withDefaults = (defaults, stored) => {
 
 // A panel that opens on demand closes on a click (or tap) anywhere outside
 // it, or on Esc. Clicks on its own toggle buttons (`toggles`, a CSS selector)
-// are left to those buttons.
+// are left to those buttons, and so are clicks on the toast, which explains
+// what the panel just did.
 function useDismiss(open, ref, onClose, toggles) {
   const close = useEffectEvent(onClose);
   useEffect(() => {
@@ -273,6 +284,7 @@ function useDismiss(open, ref, onClose, toggles) {
     const onDown = (e) => {
       if (ref.current?.contains(e.target)) return;
       if (toggles && e.target.closest?.(toggles)) return;
+      if (e.target.closest?.(".toast")) return;
       close();
     };
     const onKey = (e) => {
@@ -296,7 +308,8 @@ export default function Simulation() {
   const hasLive = mode === "classical" || mode === "atomic";
   const live = { ...LIVE_DEFAULTS, ...liveStored[mode] };
   // A flat box keeps every force in its plane (E in it, B across it).
-  const liveFor = (space, l) => (space === "2d" ? { ...l, fields: flatFields(l.fields) } : l);
+  const liveFor = (space, l) =>
+    space === "2d" ? { ...l, fields: flatFields(l.fields), source: flatSource(l.source) } : l;
   // What the worker builds a run from: the initial conditions plus, in the
   // atom tabs, the live controls as they are now.
   const runSettings = hasLive ? { ...settings, ...liveFor(settings.space, live) } : settings;
@@ -335,7 +348,8 @@ export default function Simulation() {
   }, [edgeArmed]);
   const isPhone = useMediaQuery(PHONE_QUERY);
   const [zoom, setZoom] = useState(1);
-  // Short notices about events in the run (e.g. a black hole seed forming).
+  // The toast: a short pop-up card saying what just happened or what a
+  // change will do (a black hole seed forming, a field switched on).
   const [notice, setNotice] = useState(null);
   // Maximized: the canvas fills the whole screen (browser fullscreen when
   // allowed), with the charts floating over it, nearly transparent.
@@ -357,6 +371,25 @@ export default function Simulation() {
   // Timer that hides the current notice.
   const noticeTimer = useRef(null);
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
+  // Show a toast long enough to read it slowly: 6 s plus about 12 letters a
+  // second, up to 30 s. It waits while the pointer is on it. A new one
+  // replaces the last (the key restarts its slide-in).
+  const noticeWait = (n) => Math.min(30000, 6000 + 85 * (n.title.length + n.text.length));
+  const hideNoticeLater = (n) => {
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), noticeWait(n));
+  };
+  const showNotice = (title, text) => {
+    const n = { title, text, key: Date.now() };
+    setNotice(n);
+    hideNoticeLater(n);
+  };
+  // For the worker's messages, set up once when the page loads.
+  const announce = useEffectEvent(showNotice);
+  const closeNotice = () => {
+    clearTimeout(noticeTimer.current);
+    setNotice(null);
+  };
 
   const toggleMaximized = () => {
     const next = !maximized;
@@ -478,9 +511,7 @@ export default function Simulation() {
         setStats(data);
         const seeds = data.events?.seed || 0;
         if (seeds && seeds !== lastSeeds) {
-          setNotice("A black hole seed formed in the central starburst. Watch it feed and grow.");
-          clearTimeout(noticeTimer.current);
-          noticeTimer.current = setTimeout(() => setNotice(null), 7000);
+          announce("A black hole seed formed", "In the central starburst. Watch it feed and grow.");
         }
         lastSeeds = seeds;
       }
@@ -491,16 +522,23 @@ export default function Simulation() {
     // to zoom around their midpoint (and pan with it); the mouse wheel zooms
     // around the cursor; double-click recentres. Positions are sent in world
     // pixels at zoom 1; the view itself lives in the worker.
-    // The world size shown at zoom 1 follows the frame's shape: 600 world
-    // px tall, as wide as the frame's aspect ratio (800 for the normal 4:3
-    // frame, wider when maximized). The canvas is drawn at ≥2x its CSS size.
+    // The world size shown at zoom 1 follows the frame's shape (800 × 600
+    // for the normal 4:3 frame; see below for other shapes). The canvas is
+    // drawn at ≥2x its CSS size.
     const viewSize = { w: WORLD_WIDTH, h: WORLD_HEIGHT };
     const resizeObserver = new ResizeObserver(() => {
       const r = canvas.getBoundingClientRect();
       if (!r.width || !r.height) return;
       const ratio = Math.max(2, Math.min(window.devicePixelRatio || 1, 3));
-      viewSize.h = WORLD_HEIGHT;
-      viewSize.w = (WORLD_HEIGHT * r.width) / r.height;
+      // Fit the whole 800 × 600 world: 600 tall on wide frames, 800 wide on
+      // frames taller than 4:3 (a phone held upright in fullscreen).
+      if (r.width / r.height >= WORLD_WIDTH / WORLD_HEIGHT) {
+        viewSize.h = WORLD_HEIGHT;
+        viewSize.w = (WORLD_HEIGHT * r.width) / r.height;
+      } else {
+        viewSize.w = WORLD_WIDTH;
+        viewSize.h = (WORLD_WIDTH * r.height) / r.width;
+      }
       worker.postMessage({
         type: "resize",
         pixelWidth: Math.min(4096, Math.round(r.width * ratio)),
@@ -640,6 +678,16 @@ export default function Simulation() {
   const updateLive = (changes) => {
     const next = { ...live, ...changes };
     setLiveStored((s) => ({ ...s, [mode]: next }));
+    // Say what the change will do. The walls start at the run's temperature.
+    const startT = (runInfo?.settings || settings).temperature ?? 0;
+    const told = liveChangeNotice(
+      mode,
+      { ...live, wallTemperature: live.wallTemperature ?? startT },
+      { ...next, wallTemperature: next.wallTemperature ?? startT },
+      isPhone && !maximized ? "below the frame" : "on the right",
+      !isSetup,
+    );
+    if (told) showNotice(...told);
     const space = (runInfo?.settings || settings).space;
     const applied = liveFor(space, next);
     send({
@@ -650,6 +698,8 @@ export default function Simulation() {
       light: applied.light,
       wallTemperature: applied.wallTemperature,
       absorption: applied.absorption,
+      source: applied.source,
+      beam: applied.beam,
     });
     setRunInfo((r) => (r ? { ...r, settings: { ...r.settings, ...applied } } : r));
   };
@@ -870,7 +920,7 @@ export default function Simulation() {
             onAbout={() => setAboutOpen((o) => !o)}
           />
           {/* The frame and what floats over it: placed from the frame's own
-              edges (on a phone the starting conditions sit above it). */}
+              edges (on a phone the starting conditions sit below it). */}
           <div className="frame">
             {/* The canvas is inserted here imperatively (see the effect above). */}
             <div ref={stageRef} className="canvas-slot" />
@@ -894,13 +944,9 @@ export default function Simulation() {
                 light={stats.light}
                 lightOnGpu={stats.lightOnGpu}
                 running={!isSetup}
+                inline={isPhone && !maximized}
                 onChange={updateLive}
               />
-            )}
-            {notice && !isSetup && (
-              <div className="notice" role="status">
-                {notice}
-              </div>
             )}
             {isSetup && backend && (
               <div className="intro-card">
@@ -929,6 +975,17 @@ export default function Simulation() {
                     title="Colour every star by the galaxy it started in (blue: first, orange: second), to see who ends up where"
                   >
                     Origin colours
+                  </button>
+                )}
+                {mode === "atomic" && (
+                  <button
+                    type="button"
+                    className={playback.allLight ? "active" : ""}
+                    aria-pressed={!!playback.allLight}
+                    onClick={() => updatePlayback("allLight", !playback.allLight)}
+                    title="Show every photon, the invisible ones in false colour (ultraviolet Lyman violet-white, infrared orange to red), as astronomers' filters do. Off: only the visible photons, as the eye sees them."
+                  >
+                    All light
                   </button>
                 )}
                 {mode === "galaxy" && (
@@ -1029,6 +1086,7 @@ export default function Simulation() {
               <Legend
                 mode={mode}
                 velocityMap={!!playback.velocityMap}
+                allLight={!!playback.allLight}
                 originColors={!!playback.originColors}
                 zoom={zoom}
                 nmax={
@@ -1079,10 +1137,22 @@ export default function Simulation() {
                   Excitations {stats.events.excitation.toLocaleString()} · de-excitations{" "}
                   {stats.events.deexcitation.toLocaleString()} · ionizations{" "}
                   {stats.events.ionization.toLocaleString()}
-                  {stats.events.fieldIonization > 0 &&
-                    ` (${stats.events.fieldIonization.toLocaleString()} by the field)`}{" "}
+                  {(stats.events.fieldIonization > 0 || stats.events.photoionization > 0) &&
+                    ` (${[
+                      stats.events.fieldIonization > 0 &&
+                        `${stats.events.fieldIonization.toLocaleString()} by the field`,
+                      stats.events.photoionization > 0 &&
+                        `${stats.events.photoionization.toLocaleString()} by light`,
+                    ]
+                      .filter(Boolean)
+                      .join(", ")})`}{" "}
                   · recombinations {stats.events.recombination.toLocaleString()}
-                  {radiationOn && ` · photons ${stats.events.emission.toLocaleString()}`}
+                  {stats.events.radiativeRecombination > 0 &&
+                    ` (${stats.events.radiativeRecombination.toLocaleString()} giving light)`}
+                  {radiationOn &&
+                    ` · photons ${stats.events.emission.toLocaleString()}, absorbed again ${(stats.events.absorption ?? 0).toLocaleString()}, stimulated ${(stats.events.stimulated ?? 0).toLocaleString()}`}
+                  {stats.events.wallLight > 0 &&
+                    ` · walls’ light absorbed ${stats.events.wallLight.toLocaleString()}`}
                 </p>
               )}
             </div>
@@ -1186,7 +1256,13 @@ export default function Simulation() {
               ×
             </button>
           )}
-          <Charts mode={mode} charts={stats.charts} radiationOn={radiationOn} running={!isSetup} />
+          <Charts
+            mode={mode}
+            charts={stats.charts}
+            radiationOn={radiationOn}
+            lightFelt={stats.light === "felt"}
+            running={!isSetup}
+          />
         </aside>
       )}
 
@@ -1229,6 +1305,22 @@ export default function Simulation() {
           </>
         )}
       </nav>
+      {notice && (
+        <div
+          key={notice.key}
+          className="toast"
+          role="status"
+          aria-live="polite"
+          onMouseEnter={() => clearTimeout(noticeTimer.current)}
+          onMouseLeave={() => hideNoticeLater(notice)}
+        >
+          <strong className="toast-title">{notice.title}</strong>
+          <p className="toast-text">{notice.text}</p>
+          <button type="button" className="toast-close" aria-label="Close" onClick={closeNotice}>
+            ×
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -1533,7 +1625,7 @@ function StartBar({
   useEffect(() => {
     if (!shown) return undefined;
     const onDown = (e) => {
-      if (!barRef.current?.contains(e.target)) setOpen(null);
+      if (!barRef.current?.contains(e.target) && !e.target.closest?.(".toast")) setOpen(null);
     };
     const onKey = (e) => {
       if (e.key === "Escape") setOpen(null);
@@ -1547,6 +1639,14 @@ function StartBar({
   }, [shown]);
   const groups = (SETUP_GROUPS[mode] || []).filter((g) => !g.show || g.show(settings));
   const current = shown && groups.find((g) => g.key === shown.key);
+  // On a phone the panel opens below the buttons: bring it into view.
+  const panelRef = useRef(null);
+  const shownKey = shown?.key;
+  useEffect(() => {
+    if (shownKey && window.matchMedia(PHONE_QUERY).matches) {
+      panelRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }, [shownKey]);
   return (
     <div
       ref={barRef}
@@ -1602,6 +1702,7 @@ function StartBar({
       </button>
       {current && (
         <div
+          ref={panelRef}
           className="start-panel"
           role="dialog"
           aria-label={current.label}
@@ -2423,7 +2524,15 @@ const formatSolarMasses = (m) => {
 
 const formatPc = (v) => (v >= 10 ? Math.round(v) : v >= 1 ? v.toFixed(1) : v.toFixed(2));
 
-function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false, originColors = false }) {
+function Legend({
+  mode,
+  nmax,
+  settings,
+  zoom = 1,
+  velocityMap = false,
+  originColors = false,
+  allLight = false,
+}) {
   if (mode === "galaxy") {
     return (
       <div className="legend" aria-label="Legend">
@@ -2607,7 +2716,50 @@ function Legend({ mode, nmax, settings, zoom = 1, velocityMap = false, originCol
             </span>
           ))}
         </span>
-        <span className="hint">(drawn at the Bohr radius n²·a₀)</span>
+        <span className="hint">
+          (excited atoms: a soft glow in their level’s colour, brightest for n = 2)
+        </span>
+        {allLight ? (
+          <span
+            className="legend-levels"
+            title="Photons: the visible Balmer lines in their true colour, the invisible series in false colours (Lyman ultraviolet, Paschen and Brackett infrared)."
+          >
+            photons:
+            <span>
+              <span className="dot" style={{ background: "rgb(190,150,255)" }} />
+              UV
+            </span>
+            <span>
+              <span className="dot visible-light" />
+              visible
+            </span>
+            <span>
+              <span className="dot" style={{ background: "rgb(255,150,40)" }} />
+              IR
+            </span>
+          </span>
+        ) : (
+          <span className="hint">photons: only the visible ones, as the eye sees them</span>
+        )}
+        {settings.beam?.on && (
+          <span
+            className="legend-levels"
+            title="A lamp outside the box shines white light in through the left side; a spectrometer outside the right side catches what gets through (the Spectrometer chart)."
+          >
+            <span>
+              <span className="dot" style={{ background: "rgb(255,242,204)" }} />
+              lamp (outside, left)
+            </span>
+            <span>
+              <span className="dot" style={{ background: "rgb(255,255,240)" }} />
+              white light
+            </span>
+            <span>
+              <span className="dot" style={{ background: "rgb(115,230,255)" }} />
+              spectrometer (outside, right)
+            </span>
+          </span>
+        )}
         <FieldsLegend fields={settings.fields} />
       </div>
     );
@@ -2719,6 +2871,147 @@ function fieldNote(kind, f, mode, massRatio) {
 // The live controls of the atom tabs, on the frame: the external fields and
 // the charges' own magnetism. They work before Start and while the
 // simulation runs; nothing restarts.
+// The felt light's source: kind, photon energy, strength and direction.
+// The Bohr tab's white light from outside: on/off and how many photons a
+// frame it sends in through the left side.
+function BeamControls({ beam, explain, onChange }) {
+  return (
+    <div className="dock-field own">
+      <span className="dock-label" id="dock-beam">
+        White light
+      </span>
+      <div className="dock-row dock-axes" role="radiogroup" aria-labelledby="dock-beam">
+        {[
+          [false, "Off"],
+          [true, "On"],
+        ].map(([on, label]) => (
+          <button
+            key={label}
+            type="button"
+            role="radio"
+            aria-checked={beam.on === on}
+            className={beam.on === on ? "active wide" : "wide"}
+            onClick={() => onChange({ ...beam, on })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {beam.on && (
+        <div className="dock-row">
+          <LogRange
+            label="White light brightness"
+            min={10}
+            max={1000}
+            value={beam.brightness}
+            onChange={(v) => onChange({ ...beam, brightness: v })}
+          />
+          <span className="dock-value">{Math.round(beam.brightness)} photons/frame</span>
+        </div>
+      )}
+      {explain && (
+        <small className="dock-note">
+          A lamp outside the box shines white light in through the left side; a spectrometer outside
+          the right side records what comes out (the Spectrometer chart). Atoms take photons at
+          their lines and send them off in any direction, so the lines show as dark gaps. For a
+          see-through box, set the walls black and at 0 K: then no light comes back from them.
+        </small>
+      )}
+    </div>
+  );
+}
+
+function SourceControls({ source, flat, explain, onChange }) {
+  const set = (key, value) => onChange({ ...source, [key]: value });
+  // an antenna has an axis, not a direction
+  const antenna = source.kind === "antenna";
+  const axes = antenna
+    ? flat
+      ? ["x", "y"]
+      : ["x", "y", "z"]
+    : flat
+      ? FIELD_KINDS.electric.flatAxes
+      : Object.keys(FIELD_AXES);
+  const chosen = antenna ? source.axis.replace("-", "") : source.axis;
+  const on = source.kind !== "off";
+  return (
+    <div className="dock-field own">
+      <span className="dock-label" id="dock-source">
+        Light source
+      </span>
+      <div className="dock-row dock-axes" role="radiogroup" aria-labelledby="dock-source">
+        {SOURCE_KINDS.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="radio"
+            aria-checked={source.kind === key}
+            className={source.kind === key ? "active wide" : "wide"}
+            onClick={() => set("kind", key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {on && (
+        <>
+          <div className="dock-row">
+            <LogRange
+              label="Photon energy of the source"
+              min={0.1}
+              max={20}
+              value={source.energy}
+              onChange={(v) => set("energy", v)}
+            />
+            <span className="dock-value">{formatPhoton(source.energy)}</span>
+          </div>
+          <div className="dock-row">
+            <LogRange
+              label="Field strength of the source's wave"
+              min={1e6}
+              max={1e11}
+              value={source.strength}
+              onChange={(v) => set("strength", v)}
+            />
+            <span className="dock-value">{formatPower(source.strength, "V/m")}</span>
+          </div>
+          <div
+            className="dock-row dock-axes"
+            role="radiogroup"
+            aria-label={source.kind === "plane" ? "Direction the wave travels" : "Antenna axis"}
+          >
+            {axes.map((a) => (
+              <button
+                key={a}
+                type="button"
+                role="radio"
+                aria-checked={chosen === a}
+                aria-label={FIELD_AXES[a].label}
+                className={chosen === a ? "active" : ""}
+                onClick={() => set("axis", a)}
+                title={
+                  source.kind === "plane"
+                    ? `Travels ${FIELD_AXES[a].label}`
+                    : `Antenna along ${FIELD_AXES[a].label.split(":")[0]}`
+                }
+              >
+                {FIELD_AXES[a].glyph}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {on && explain && (
+        <small className="dock-note">
+          {source.kind === "plane"
+            ? "A plane wave enters through the wall behind it and crosses the box; the field strength is its E as it enters. The walls absorb it, or reflect it if you make them shiny."
+            : "An oscillating dipole at the box's centre (a tiny antenna): close by its field is strong and falls as 1/r³; farther out it sends light, strongest across its axis. The field strength is that light's E halfway to the walls."}
+        </small>
+      )}
+    </div>
+  );
+}
+
 function FieldDock({
   mode,
   live,
@@ -2730,12 +3023,15 @@ function FieldDock({
   light,
   lightOnGpu,
   running,
+  inline,
   onChange,
 }) {
   const [open, setOpen] = useState(true);
   const [explain, setExplain] = useState(false);
   const dockRef = useRef(null);
-  useDismiss(open, dockRef, () => setOpen(false));
+  // Floating over the frame it folds up on a tap outside it. In the page
+  // (a phone, not fullscreen) it stays: folding would move what was tapped.
+  useDismiss(open && !inline, dockRef, () => setOpen(false));
   const flat = space !== "3d";
   const frameFs = (AU_TIME_S / atomicTime(1 / massRatio)) * 1e15;
   const { fields } = live;
@@ -2957,6 +3253,14 @@ function FieldDock({
               </small>
             )}
           </div>
+          {mode === "classical" && lightMode === "felt" && (
+            <SourceControls
+              source={{ ...DEFAULT_SOURCE, ...live.source }}
+              flat={flat}
+              explain={explain}
+              onChange={(source) => onChange({ source })}
+            />
+          )}
           <div className="dock-field own">
             <span className="dock-label">Walls</span>
             <div className="dock-row">
@@ -2970,18 +3274,24 @@ function FieldDock({
               />
               <span className="dock-value">{formatWallTemperature(wallTemperature)}</span>
             </div>
-            {mode === "classical" && lightMode === "felt" && (
+            {(mode === "atomic" || (mode === "classical" && lightMode === "felt")) && (
               <div className="dock-row">
                 <input
                   type="range"
                   aria-label="Wall absorption"
                   min={0}
-                  max={2}
+                  max={mode === "atomic" ? 1 : 2}
                   step={0.05}
-                  value={live.absorption ?? 1}
+                  value={
+                    mode === "atomic" ? Math.min(1, live.absorption ?? 1) : (live.absorption ?? 1)
+                  }
                   onChange={(e) => onChange({ absorption: parseFloat(e.target.value) })}
                 />
-                <span className="dock-value">{formatAbsorption(live.absorption ?? 1)}</span>
+                <span className="dock-value">
+                  {formatAbsorption(
+                    mode === "atomic" ? Math.min(1, live.absorption ?? 1) : (live.absorption ?? 1),
+                  )}
+                </span>
               </div>
             )}
             {explain && (
@@ -2993,9 +3303,19 @@ function FieldDock({
                 {mode === "classical" && lightMode === "felt"
                   ? " With the light felt, the walls are also a resistive metal: absorption sets how much light they soak up (mirror at the left, black at about the middle). Their thermal noise makes them glow at their temperature, and classically every wave the box can hold then takes the same energy kT: the box fills with light, mostly ultraviolet, the ultraviolet catastrophe that quantum physics cures."
                   : ""}
+                {mode === "atomic"
+                  ? " Photons reaching a wall are absorbed with the walls’ absorption (black at the right) and otherwise reflect as off a mirror. Walls emit exactly as well as they absorb (Kirchhoff’s law): hot walls fill the box with Planck’s thermal light, which excites and ionizes the atoms (the atom flashes). It isn’t drawn as photons. A mirror box (left) neither takes nor gives light."
+                  : ""}
               </small>
             )}
           </div>
+          {mode === "atomic" && (
+            <BeamControls
+              beam={{ ...LIVE_DEFAULTS.beam, ...live.beam }}
+              explain={explain}
+              onChange={(beam) => onChange({ beam })}
+            />
+          )}
           {explain && (
             <small className="dock-note dock-footer">
               Real units: one frame ≈ {frameFs.toPrecision(2)} fs of the{" "}
@@ -3011,6 +3331,18 @@ function FieldDock({
 
 // The light of Classical particles: not drawn, drawn, or acting on the
 // charges (Maxwell's equations on a grid).
+const SOURCE_KINDS = [
+  ["off", "Off"],
+  ["plane", "Plane wave"],
+  ["antenna", "Antenna"],
+];
+// The flat world has no z: a source along z points along x there.
+const flatSource = (src) =>
+  src && (src.axis === "z" || src.axis === "-z") ? { ...src, axis: "x" } : src;
+const formatPhoton = (ev) =>
+  `${ev < 1 ? ev.toFixed(2) : ev.toPrecision(3)} eV · ${formatWavelength(1239.84 / ev)}`;
+const formatWavelength = (nm) =>
+  nm >= 1000 ? `${(nm / 1000).toPrecision(3)} µm` : `${Math.round(nm)} nm`;
 const LIGHT_MODES = [
   ["off", "Not drawn"],
   ["drawn", "Drawn"],
@@ -3123,8 +3455,8 @@ function Limits({ mode, charts, settings, light, running }) {
                 resistive layer that absorbs light (or reflects it, as its absorption is lowered).
                 Charges passing near a wall drive currents in it and are braked (their image
                 currents heat it): with cold walls most of “Radiated” is this, not light. “Radiated”
-                counts all the energy the field gives the walls, net: negative when hot walls fill
-                the box.
+                counts all the energy the field gives the walls, net (a source’s light included):
+                negative when hot walls fill the box.
               </li>
               <li>
                 <strong>The ultraviolet catastrophe.</strong> The walls’ atoms jiggle at the wall
@@ -3138,7 +3470,24 @@ function Limits({ mode, charts, settings, light, running }) {
                 <strong>Colours from five bands.</strong> The light is split into five bands, 450 to
                 650 nm, and coloured from them as the eye would see it. Visible light here is as
                 long as the box, so a band holds only a few of its waves and the glow shows patches.
-                The Emitted spectrum chart isn’t fed in this mode.
+              </li>
+              <li>
+                <strong>A spectrum from about 160 points.</strong> The chart of the light the walls
+                take samples the field at about 160 points just inside them, each standing for its
+                share of the walls, in windows of about 10 frames (so it resolves about 0.13 eV at c
+                ÷ 30). Its total follows the walls’ absorption on average, not exactly: with hot
+                walls it is noisy, and the light they warm inside themselves never reaches the
+                points.
+              </li>
+              <li>
+                <strong>Light sources.</strong> The plane wave is made by a one-way sheet at the
+                box’s edge (the standard way to send a wave into such a grid); the side walls cut
+                its edges, so it spreads a little at its borders. Even “black” walls reflect waves
+                much longer than their resistive layer is thick: visible light, about 40 cells long,
+                comes back with about 40% of its field. The antenna is a dipole on one grid edge, so
+                its near field closer than a few cells is the grid’s, not a point dipole’s. Photon
+                energies whose waves are only a few cells long travel slower than c on the grid. The
+                energy a source gives the light comes from outside and is booked as such.
               </li>
             </>
           )}
@@ -3294,7 +3643,50 @@ function Limits({ mode, charts, settings, light, running }) {
           </li>
           <li>
             <strong>Borrowed rates.</strong> Bohr’s model gives no emission rates; they come from
-            full quantum mechanics.
+            full quantum mechanics. So does the absorption strength of each line, from Einstein’s
+            relation to those rates.
+          </li>
+          <li>
+            <strong>Photons as particles.</strong> Each photon the atoms emit flies in a straight
+            line and is absorbed by the first atom in the right level whose cross-section it
+            crosses: no waves. Light above an atom’s ionization energy can ionize it, with Kramers’
+            cross-section (up to about 20% above hydrogen’s exact one near the edge), and free
+            electrons can be captured with a photon given off, at the rate detailed balance with
+            that sets (Milne’s relation); the electron leaves from the edge of the top level’s
+            binding range, where every ionization here starts. Saha’s share on the levels chart
+            assumes one temperature for gas and light. A photon passing an atom in its line’s upper
+            level can stimulate a twin (same direction, Einstein’s relation fixes the odds). The box
+            holds at most 8,192 photons. Free electrons and protons don’t scatter photons (no
+            Compton or Thomson scattering; here a photon would fly about 160 box widths before an
+            electron scattered it). A line’s cross-section reaches tens of px, so a photon vanishes
+            where its path passes nearest the atom that takes it: a fading streak and a flash show
+            which atom that was (a real photon of these lines is a wave wider than the box, with no
+            sharp point of absorption). Line shapes are Lorentzian (natural width) plus the atoms’
+            own Doppler shifts; collisions don’t broaden them. With c lowered, photons are slower
+            too and take visible time to cross the box. The walls absorb a photon with their
+            absorption and otherwise reflect it like a mirror, whatever its colour or angle.
+          </li>
+          <li>
+            <strong>The walls’ light as a steady bath.</strong> Hot walls fill the box with Planck’s
+            radiation at their temperature, held as a field rather than as photons, so it isn’t
+            drawn: an atom that takes from it just flashes. It fills the box in a few light-crossing
+            times (slower for walls that absorb less; a mirror box keeps what it holds) and always
+            has the walls’ current spectrum. Atoms absorb from it, are stimulated by it and are
+            ionized by it at the exact rates (Einstein’s and Kramers’), but they don’t dim it, and
+            the light they emit flies on top of it. An atom too close to a wall to fit the bigger
+            orbit doesn’t absorb from it. With c lowered the box holds divisor³ times more light, as
+            it would if light really were that slow.
+          </li>
+          <li>
+            <strong>An ideal lamp and spectrometer.</strong> A lamp outside the box sends its white
+            light in through the middle of the left side, all moving straight along the box, and the
+            spectrometer sees everything that leaves by the right side, with no window to reflect or
+            absorb. Its photons are drawn more often near the lines and each is counted with the
+            weight that undoes that, so the chart shows the true transmission with less noise. It
+            forgets over about 400 frames, so it shows the gas as it is now. Light the atoms re-emit
+            isn’t counted, even the little that heads along the beam. The stream outside the box is
+            only drawn: before the box it shows the lamp’s rate, after it the share the spectrometer
+            receives.
           </li>
           <li>
             <strong>Smoothed charges.</strong> Free charges’ Coulomb force is smoothed inside 6 a₀,
@@ -3461,4 +3853,78 @@ function LogSlider({ label, min, max, value, onChange, format, zero = false }) {
       />
     </label>
   );
+}
+
+// What switching a live control on will do, told once in a toast: one or
+// two sentences with the physics, then where to look. [title, text], or
+// null. Adjusting a control that is already on (its strength, direction or
+// level) and switching it off tell nothing. `where` says where the charts are.
+function liveChangeNotice(mode, before, after, where, running) {
+  const atomic = mode === "atomic";
+  const see = (name) =>
+    ` Watch the ${name} chart, ${where}${running ? "" : ", once the run starts"}.`;
+  const turnedOn = (a, b) => !a && b;
+  const field = (state, kind) => (state.fields?.[kind] ?? DEFAULT_FIELDS[kind]).on;
+  if (turnedOn(field(before, "electric"), field(after, "electric"))) {
+    return [
+      "Electric field on",
+      atomic
+        ? `It pulls each atom's electron and proton opposite ways: the stronger the field, the deeper the levels it ionizes, outer levels first and n = 1 last. Freed electrons and protons drift to opposite walls, and the lines shift (Stark effect).${see("Atomic levels")}`
+        : "Positive and negative charges are pushed opposite ways and pile up on opposite walls. Bound pairs stretch, and a strong enough field breaks them; with Radiation on, the accelerated charges glow.",
+    ];
+  }
+  if (turnedOn(field(before, "magnetic"), field(after, "magnetic"))) {
+    return [
+      "Magnetic field on",
+      `Charges circle it: ω = qB/m, r = mv/(qB). It does no work, so it doesn't heat the gas.${atomic ? ` Lines split (Zeeman effect).${see("Line shifts from the fields")}` : ""}`,
+    ];
+  }
+  if (turnedOn(before.magnetism !== "off", after.magnetism !== "off")) {
+    return [
+      "Charges' own magnetism on",
+      "Moving charges now feel each other's magnetic fields, so parallel currents attract. Force ∝ (v/c)².",
+    ];
+  }
+  if (turnedOn(before.radiation !== "off", after.radiation !== "off")) {
+    return [
+      "Radiation on",
+      atomic
+        ? `Excited atoms emit photons, so the gas cools and recombines. Rates ∝ 1/c³.${see("Atomic levels")}`
+        : `Accelerating charges glow and lose energy, so pairs spiral inward. Larmor power ∝ 1/c³.${see("Emitted spectrum")}`,
+    ];
+  }
+  if (turnedOn(before.light === "felt", after.light === "felt")) {
+    return [
+      "Light felt by the charges",
+      `Light is now solved on a Maxwell grid and pushes the charges, so each frame takes more computing time. Hot walls fill the box with thermal light, piling up at the shortest waves: the ultraviolet catastrophe.${see("Light taken by the walls")}`,
+    ];
+  }
+  if (turnedOn((before.wallTemperature ?? 0) > 0, (after.wallTemperature ?? 0) > 0)) {
+    return [
+      "Walls warmed up",
+      atomic
+        ? (after.radiation ?? "c30") === "off"
+          ? "Atoms that touch them are heated toward their temperature. Turn Radiation on and the walls also fill the box with thermal light that excites and ionizes atoms."
+          : `Atoms that touch them are heated, and they fill the box with thermal light: the hotter the walls, the more atoms get excited, and hot enough walls ionize the gas.${see("Atomic levels")}`
+        : `Charges that touch them are heated toward their temperature${after.light === "felt" ? ", and the walls fill the box with thermal light" : ""}.`,
+    ];
+  }
+  const source = (state) => (state.source ?? DEFAULT_SOURCE).kind !== "off";
+  if (turnedOn(source(before), source(after))) {
+    return [
+      "Light source on",
+      `Its field shakes the charges, but free electrons barely follow light of a few eV, so the gas is mostly transparent to it; lower photon energies shake them more. Hot walls' own light hides it, so cool them to 0 K.${see("Light taken by the walls")}`,
+    ];
+  }
+  const beam = (state) => (state.beam ?? LIVE_DEFAULTS.beam).on;
+  if (turnedOn(beam(before), beam(after))) {
+    if ((after.radiation ?? "c30") === "off") {
+      return ["White light on", "Radiation is off, so no light gets through: turn Radiation on."];
+    }
+    return [
+      "White light on",
+      `It shines through the gas into a spectrometer. The dips are the atoms' absorption lines; Lyman α is the deepest while most atoms sit in n = 1.${see("Spectrometer")}`,
+    ];
+  }
+  return null;
 }

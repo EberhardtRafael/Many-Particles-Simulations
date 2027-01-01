@@ -563,6 +563,11 @@ fieldset:disabled {
   align-items: center;
 }
 
+/* The visible photons' swatch: the Balmer lines' colours. */
+.dot.visible-light {
+  background: linear-gradient(90deg, #ff2a1a 0 40%, #00d0ff 40% 70%, #8a4dff 70%);
+}
+
 .legend-levels .dot {
   margin-right: 3px;
 }
@@ -736,9 +741,40 @@ fieldset:disabled {
 
   .frame-info {
     position: static;
-    padding: 8px 0 0;
+    padding: 6px 0 0;
     background: none;
     text-shadow: none;
+  }
+
+  /* A compact legend: small text and dots, tight gaps. */
+  .frame-info .legend {
+    gap: 2px 10px;
+    font-size: 0.7rem;
+    line-height: 1.3;
+  }
+
+  .frame-info .legend .hint {
+    font-size: inherit;
+  }
+
+  .frame-info .legend .dot {
+    width: 7px;
+    height: 7px;
+    margin-right: 4px;
+  }
+
+  .frame-info .events {
+    font-size: 0.72rem;
+  }
+
+  /* Everything that sets up the run sits below the frame and its strip. */
+  .app:not(.maximized) .canvas-holder {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .canvas-holder > .start-bar {
+    order: 1;
   }
 
   /* The strip flows below the frame here, so the intro card is placed
@@ -1073,6 +1109,7 @@ fieldset:disabled {
   height: 150px;
 }
 
+.app.maximized .frame,
 .app.maximized .canvas-slot {
   width: 100%;
   height: 100%;
@@ -1246,18 +1283,65 @@ fieldset:disabled {
   opacity: 0.85;
 }
 
-.notice {
-  position: absolute;
+/* The toast: a pop-up card at the top centre of the screen, saying what just
+   happened or what a change will do. */
+.toast {
+  position: fixed;
   left: 50%;
-  bottom: 16px;
+  top: 16px;
   transform: translateX(-50%);
-  max-width: calc(100% - 32px);
-  padding: 8px 14px;
-  background: rgba(20, 20, 20, 0.85);
+  z-index: 60;
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 40px));
+  padding: 12px 36px 12px 14px;
+  background: #1b1b1b;
   border: 1px solid #6b5a2c;
-  border-radius: 8px;
+  border-left: 4px solid #ffcc55;
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  color: #ddd;
+  animation: toast-in 0.25s ease-out;
+}
+.toast-title {
+  display: block;
+  margin-bottom: 4px;
   color: #ffdd88;
-  font-size: 0.88rem;
+  font-size: 0.95rem;
+}
+.toast-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+.toast-close {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 0 6px;
+  background: none;
+  border: none;
+  color: #aaa;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.toast-close:hover {
+  color: #fff;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
 }
 
 .hubble-fork {
@@ -1594,7 +1678,6 @@ fieldset:disabled {
 
 .view-controls,
 .intro-card,
-.notice,
 .field-dock,
 .playback-panel,
 .app.maximized .view-controls {
@@ -1605,6 +1688,12 @@ fieldset:disabled {
 }
 
 @media (max-width: 700px) and (orientation: portrait) {
+  /* On a phone the frame may be scrolled away while the Fields panel below it
+     is in use, so the notice stays at the bottom of the screen. */
+  .toast {
+    top: 10px;
+    width: calc(100vw - 20px);
+  }
   /* On a phone the playback panel opens over the page's text, not over the
      frame: see-through there would mix the two. */
   .app:not(.maximized) .playback-panel {
@@ -1772,7 +1861,7 @@ fieldset:disabled {
 }
 
 @media (max-width: 700px) and (orientation: portrait) {
-  /* Phones have no room beside the frame: one row above it, scrolling.
+  /* Phones have no room beside the frame: one row below it, scrolling.
      About is in the bottom bar there. */
   .about-btn {
     display: none;
@@ -1781,7 +1870,7 @@ fieldset:disabled {
   .start-bar {
     position: static;
     width: 100%;
-    margin-bottom: 6px;
+    margin-top: 10px;
   }
 
   .start-label {
@@ -1800,14 +1889,12 @@ fieldset:disabled {
     flex: none;
   }
 
+  /* The open panel flows right under its row of buttons. */
   .start-panel {
-    position: fixed;
-    top: auto;
-    left: 8px;
-    right: 8px;
-    bottom: calc(var(--bottombar) + 8px);
+    position: static;
     width: auto;
-    max-height: 60vh;
+    max-height: none;
+    overflow: visible;
   }
 }
 
